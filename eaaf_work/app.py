@@ -92,6 +92,16 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
     async def health():
         return {"status": "ok"}
 
+    @app.get("/readyz")
+    async def ready(request: Request):
+        try:
+            response = await request.app.state.gateway.get("/readyz", timeout=3)
+        except httpx.RequestError:
+            raise HTTPException(503, "Gateway unavailable") from None
+        if response.status_code != 200:
+            raise HTTPException(503, "Gateway unavailable")
+        return {"status": "ready"}
+
     app.mount("/chat-assets", StaticFiles(directory=ASSETS), name="chat-assets")
 
     @app.get("/", include_in_schema=False)

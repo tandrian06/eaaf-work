@@ -97,6 +97,32 @@ def test_health_reports_work_process_without_contacting_core():
         assert client.get("/healthz").json() == {"status": "ok"}
 
 
+def test_readiness_checks_core_without_sending_application_credentials():
+    def upstream(request):
+        assert request.url.path == "/readyz"
+        assert "authorization" not in request.headers
+        return httpx.Response(200, json={"status": "ready"})
+
+    with TestClient(create_app(transport=httpx.MockTransport(upstream))) as client:
+        assert client.get("/readyz").json() == {"status": "ready"}
+
+
+def test_readiness_fails_when_core_storage_is_unavailable():
+    with TestClient(create_app(transport=httpx.MockTransport(lambda request: httpx.Response(503)))) as client:
+        assert client.get("/readyz").status_code == 503
+        assert client.get("/healthz").status_code == 200
+
+
+def test_readiness_connection_error_hides_private_details():
+    def upstream(request):
+        raise httpx.ConnectError("private host details", request=request)
+
+    with TestClient(create_app(transport=httpx.MockTransport(upstream))) as client:
+        result = client.get("/readyz")
+        assert result.status_code == 503
+        assert result.json() == {"detail": "Gateway unavailable"}
+
+
 def test_invalid_private_core_certificate_fails_startup(monkeypatch, tmp_path):
     import pytest
     monkeypatch.setenv("EAAF_GATEWAY_CA_FILE", str(tmp_path / "missing.pem"))
