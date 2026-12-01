@@ -2,6 +2,9 @@
 
 EAAF Work is the chat and document-search application for EAAF. It serves the Global, HR, IT, and Marketing spaces and connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
 
+For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
+Core is deployed separately; the chart references its API and optional private CA.
+
 ## Run locally
 
 Start EAAF Core with the scoped authorization and embeddings endpoints using its Docker Compose instructions. From this repository in PowerShell with Python 3.14:

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "replicaCount": {"type": "integer", "minimum": 1},
+    "image": {"type": "object", "required": ["repository"], "properties": {"repository": {"type": "string", "minLength": 1}, "tag": {"type": "string"}, "digest": {"type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$"}, "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}}},
+    "gateway": {"type": "object", "required": ["url"], "properties": {"url": {"type": "string", "pattern": "^https?://[^/]+"}}},
+    "ingress": {"type": "object", "properties": {"enabled": {"type": "boolean"}}}
+  }
+}

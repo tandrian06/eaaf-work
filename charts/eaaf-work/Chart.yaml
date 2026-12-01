@@ -1,0 +1,7 @@
+apiVersion: v2
+name: eaaf-work
+description: Independently deployed EAAF Work client for a shared EAAF Core
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"
