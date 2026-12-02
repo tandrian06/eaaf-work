@@ -4,6 +4,7 @@ import hashlib
 import secrets
 import time
 from urllib.parse import parse_qs, urlsplit
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -77,6 +78,7 @@ def browser(monkeypatch):
 
     settings = IdentitySettings('https://identity.test', 'client', 'https://work.test', 'unused')
     app = create_app(identity_settings=settings, session_store=store,
+                     conversation_store=SimpleNamespace(initialize=lambda: None),
                      oidc_transport=httpx.MockTransport(issuer), transport=httpx.MockTransport(core))
     with TestClient(app, base_url='https://work.test') as client:
         def login():
