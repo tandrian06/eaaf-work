@@ -3,14 +3,18 @@ import ssl
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
 from .knowledge import SemanticIndex, load_knowledge, retrieve
+from .identity import Identity, IdentitySettings, NO_STORE
 
 ASSETS = Path(__file__).resolve().parents[1] / "chat"
 KNOWLEDGE = ASSETS.parent / "config" / "knowledge.yaml"
@@ -47,7 +51,9 @@ class ChatRequest(BaseModel):
     retrieval: Literal["keyword", "semantic"] = "keyword"
 
 
-def credential(request: Request) -> dict[str, str]:
+def credential(request: Request, department: str) -> dict[str, str]:
+    if request.app.state.identity:
+        return {"Authorization": "Bearer " + request.app.state.server_keys[department]}
     authorization = request.headers.get("authorization")
     return {"Authorization": authorization} if authorization else {}
 
@@ -70,9 +76,26 @@ def relay(upstream: httpx.Response) -> Response:
     return Response(upstream.content, status_code=upstream.status_code, media_type="application/json", headers=headers)
 
 
-def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
+def create_app(gateway_url: str | None = None, transport=None, *, identity_settings=None, session_store=None, oidc_transport=None) -> FastAPI:
+    mode = os.getenv('EAAF_AUTH_MODE', 'key')
+    if mode not in ('key', 'oidc'):
+        raise ValueError('Unsupported authentication mode')
+    enabled = mode == 'oidc' or identity_settings is not None
+    identity = Identity(identity_settings or IdentitySettings.from_env(), session_store, oidc_transport) if enabled else None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        app.state.identity = identity
+        app.state.server_keys = {}
+        if identity:
+            for space in SPACES:
+                value = os.getenv('EAAF_' + space.upper() + '_API_KEY', '')
+                if not value:
+                    raise RuntimeError('Work server application credentials are not configured')
+                app.state.server_keys[space] = value
+            try:
+                await identity.initialize()
+            except Exception:
+                raise RuntimeError('Work identity configuration or storage could not be initialized') from None
         ca_file = os.getenv("EAAF_GATEWAY_CA_FILE")
         verification = ssl.create_default_context(cafile=ca_file) if ca_file else True
         async with httpx.AsyncClient(
@@ -87,7 +110,67 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
             app.state.semantic_index = SemanticIndex(app.state.knowledge)
             yield
 
-    app = FastAPI(title="EAAF Work", lifespan=lifespan)
+    app = FastAPI(title="EAAF Work", lifespan=lifespan, docs_url=None if identity else '/docs',
+                  redoc_url=None if identity else '/redoc', openapi_url=None if identity else '/openapi.json')
+
+    @app.middleware('http')
+    async def authentication(request, call_next):
+        path = request.url.path
+        public = path in ('/healthz', '/readyz', '/auth/login', '/auth/callback', '/auth/signed-out', '/chat-assets') or path.startswith('/chat-assets/')
+        try:
+            if identity and not public:
+                try:
+                    session = await identity.session(request)
+                except Exception:
+                    return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
+                if not session:
+                    if request.method == 'GET' and (path == '/' or path in ('/chat/' + space for space in SPACES)):
+                        return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
+                    return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
+                request.state.work_session = session
+                if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+                    try:
+                        identity.csrf(request)
+                    except HTTPException as error:
+                        return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
+            return await call_next(request)
+        finally:
+            if path == '/auth/callback':
+                request.scope['query_string'] = b''
+
+    @app.get('/auth/me')
+    async def current_user(request: Request):
+        if not identity:
+            return JSONResponse({'mode': 'key'}, headers=NO_STORE)
+        session = request.state.work_session
+        profile = session['profile']
+        return JSONResponse({'mode': 'oidc', 'user': {'id': profile['id'], 'display_name': profile['display_name']},
+                             'departments': identity.departments(profile), 'csrf_token': session['csrf_token']}, headers=NO_STORE)
+
+    @app.get('/auth/login', include_in_schema=False)
+    async def login(request: Request):
+        if not identity:
+            return RedirectResponse('/')
+        try:
+            return await identity.login(request)
+        except Exception:
+            return HTMLResponse('<h1>Sign-in is temporarily unavailable</h1><p>Please try again later.</p>', status_code=503, headers=NO_STORE)
+
+    @app.get('/auth/callback', include_in_schema=False)
+    async def callback(request: Request):
+        if not identity:
+            raise HTTPException(404)
+        return await identity.callback(request)
+
+    @app.post('/auth/logout', include_in_schema=False)
+    async def logout(request: Request):
+        if not identity:
+            raise HTTPException(404)
+        return await identity.logout(request)
+
+    @app.get('/auth/signed-out', include_in_schema=False)
+    async def signed_out():
+        return HTMLResponse('<h1>You are signed out</h1><p><a href="/auth/login">Sign in to EAAF Work</a></p>', headers=NO_STORE)
     @app.get("/healthz")
     async def health():
         return {"status": "ok"}
@@ -95,8 +178,10 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
     @app.get("/readyz")
     async def ready(request: Request):
         try:
+            if identity:
+                await run_in_threadpool(identity.store.check)
             response = await request.app.state.gateway.get("/readyz", timeout=3)
-        except httpx.RequestError:
+        except Exception:
             raise HTTPException(503, "Gateway unavailable") from None
         if response.status_code != 200:
             raise HTTPException(503, "Gateway unavailable")
@@ -109,8 +194,10 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
         return RedirectResponse("/chat/global")
 
     @app.get("/chat/{space}", include_in_schema=False, response_model=None)
-    async def chat(space: str):
+    async def chat(space: str, request: Request):
         canonical = canonical_space(space)
+        if identity:
+            identity.authorize_department(request, canonical)
         if space != canonical:
             return RedirectResponse(f"/chat/{canonical}")
         return FileResponse(ASSETS / "index.html", headers=PAGE_HEADERS)
@@ -118,6 +205,8 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
     @app.get("/chat/{space}/options")
     async def options(space: str, request: Request):
         department = canonical_space(space)
+        if identity:
+            identity.authorize_department(request, department)
         upstream = await call_gateway(request.app.state.gateway, "GET", f"/chat/{department}/options")
         if not upstream.is_success:
             return relay(upstream)
@@ -134,8 +223,10 @@ def create_app(gateway_url: str | None = None, transport=None) -> FastAPI:
     @app.post("/chat/{space}/completions")
     async def complete(space: str, body: ChatRequest, request: Request):
         department = canonical_space(space)
+        if identity:
+            identity.authorize_department(request, department)
         gateway = request.app.state.gateway
-        headers = credential(request)
+        headers = credential(request, department)
         path = f"/chat/{department}"
         payload = body.model_dump(exclude={"use_knowledge", "retrieval"})
         if not body.use_knowledge:

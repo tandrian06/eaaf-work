@@ -13,12 +13,36 @@ const retrieval = document.querySelector("#retrieval");
 const retrievalControl = document.querySelector("#retrieval-control");
 let semanticAvailable = false;
 const spacePath = window.location.pathname;
-fetch(`${spacePath}/options`)
-  .then((response) => {
+let authMode = "key";
+let csrfToken = "";
+let userId = "";
+const authChannel = window.BroadcastChannel ? new BroadcastChannel("eaaf-work-auth") : null;
+async function initializeControls() {
+  try {
+    const identityResponse = await fetch("/auth/me", { cache: "no-store" });
+    if (identityResponse.status === 401) {
+      window.location.assign(`/auth/login?return_to=${encodeURIComponent(spacePath)}`);
+      return;
+    }
+    if (!identityResponse.ok) throw new Error("Sign-in state unavailable");
+    const identity = await identityResponse.json();
+    authMode = identity.mode;
+    document.querySelector("#application-key-control").hidden = authMode !== "key";
+    if (authMode === "oidc") {
+      csrfToken = identity.csrf_token;
+      userId = identity.user.id;
+      keyInput.value = "";
+      document.querySelector("#account-control").hidden = false;
+      document.querySelector("#account-name").textContent = identity.user.display_name;
+      document.querySelector("#access-title").textContent = "Your workspace";
+      document.querySelector("#access-note").textContent = "Department access is managed through your account. This conversation stays in this tab.";
+      for (const link of document.querySelectorAll(".department-card")) {
+        link.hidden = !identity.departments.includes(link.dataset.space);
+      }
+    }
+    const response = await fetch(`${spacePath}/options`, { cache: "no-store" });
     if (!response.ok) throw new Error("Could not load models");
-    return response.json();
-  })
-  .then(({ models, knowledge, semantic }) => {
+    const { models, knowledge, semantic } = await response.json();
     for (const { id, external } of models) {
       model.add(new Option(external ? `${id} (external, billed)` : id, id));
     }
@@ -28,10 +52,11 @@ fetch(`${spacePath}/options`)
     document.querySelector("#knowledge-control").hidden = !knowledge;
     semanticAvailable = semantic;
     retrievalControl.hidden = !semanticAvailable || !useKnowledge.checked;
-  })
-  .catch(() => {
+  } catch {
     setError("Could not load models for this space. Reload the page to try again.");
-  });
+  }
+}
+initializeControls();
 const space = spacePath.split("/").at(-1);
 document.documentElement.dataset.chatSpace = space;
 if (space === "global") {
@@ -50,12 +75,42 @@ window.addEventListener("pagehide", () => {
   activeRequest?.abort();
   keyInput.value = "";
   syncKey();
+  clearConversation();
 });
 
 let history = [];
 let conversationKey = "";
 let pending = false;
 let activeRequest = null;
+
+authChannel?.addEventListener("message", (event) => {
+  if (event.data === "signed-out") {
+    activeRequest?.abort();
+    clearConversation();
+    window.location.assign("/auth/signed-out");
+  }
+});
+document.querySelector("#sign-out").addEventListener("click", async () => {
+  activeRequest?.abort();
+  const response = await fetch("/auth/logout", { method: "POST", headers: { "X-CSRF-Token": csrfToken } });
+  if (!response.ok) { window.location.assign("/auth/signed-out"); return; }
+  const result = await response.json();
+  clearConversation();
+  authChannel?.postMessage("signed-out");
+  window.location.assign(result.logout_url);
+});
+document.addEventListener("visibilitychange", async () => {
+  if (authMode !== "oidc" || document.visibilityState !== "visible") return;
+  try {
+    const response = await fetch("/auth/me", { cache: "no-store" });
+    const current = response.ok ? await response.json() : null;
+    if (!current || current.user.id !== userId || current.csrf_token !== csrfToken) {
+      activeRequest?.abort();
+      clearConversation();
+      window.location.reload();
+    }
+  } catch { /* The next request will report a connection failure. */ }
+});
 
 function setError(message = "") {
   errorLine.hidden = !message;
@@ -140,7 +195,7 @@ form.addEventListener("submit", async (event) => {
     setError();
     statusLine.textContent = "";
   }
-  if (!key) {
+  if (authMode === "key" && !key) {
     setError("Enter an application key.");
     keyInput.focus();
     return;
@@ -161,7 +216,9 @@ form.addEventListener("submit", async (event) => {
   try {
     const response = await fetch(`${spacePath}/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      headers: authMode === "oidc"
+        ? { "Content-Type": "application/json", "X-CSRF-Token": csrfToken }
+        : { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model: requestedModel,
         messages: [...history, userMessage],
@@ -175,6 +232,11 @@ form.addEventListener("submit", async (event) => {
     const result = await response.json().catch(() => null);
     if (request.signal.aborted) return;
     if (!response.ok) {
+      if (authMode === "oidc" && response.status === 401) {
+        clearConversation();
+        window.location.assign(`/auth/login?return_to=${encodeURIComponent(spacePath)}`);
+        return;
+      }
       const detail = typeof result?.detail === "string" ? result.detail : "Gateway request failed";
       setError(`HTTP ${response.status} · ${detail}`);
       return;

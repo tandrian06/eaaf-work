@@ -10,6 +10,16 @@ gateway:
   # Optional Secret containing ca.crt for a private Core certificate authority.
   caSecretName: ""
 secretRevision: "1"
+auth:
+  enabled: false
+  issuer: ""
+  clientId: ""
+  publicUrl: ""
+  logoutUrl: ""
+  groupsClaim: groups
+  # Existing Secret: EAAF_WORK_DATABASE_URL and the four departmental application keys.
+  secretName: ""
+  databaseCaSecretName: ""
 resources:
   requests: {cpu: 100m, memory: 128Mi}
   limits: {cpu: "1", memory: 512Mi}

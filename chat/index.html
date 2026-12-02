@@ -10,6 +10,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="/" aria-label="EAAF portal">EAAF <span>Portal</span></a>
+    <div id="account-control" hidden><span id="account-name"></span> <button id="sign-out" type="button">Sign out</button></div>
   </header>
   <main class="page">
     <header class="page-heading">
@@ -35,14 +36,16 @@
     <div class="layout">
       <aside class="settings" aria-label="Gateway settings">
         <p class="eyebrow">Gateway settings</p>
-        <h2>Application access</h2>
+        <h2 id="access-title">Application access</h2>
+        <div id="application-key-control" hidden>
         <label for="application-key">Application key</label>
         <input id="application-key" type="password" autocomplete="off" spellcheck="false" placeholder="Enter a bearer token">
         <p class="muted">Paste the key for this space from your local .env file.</p>
+        </div>
         <label for="model">Model</label>
         <select id="model" disabled></select>
         <p class="muted">Model access depends on the policy for this space.</p>
-        <div class="note">This page keeps the conversation and key in memory. Requests go to the local gateway. Changing the key starts a new conversation.</div>
+        <div id="access-note" class="note">This page keeps the conversation and key in memory. Requests go to the configured gateway. Changing the key starts a new conversation.</div>
       </aside>
       <section class="chat" aria-labelledby="chat-title">
         <div class="chat-heading">
