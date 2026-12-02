@@ -40,8 +40,7 @@ async function initializeControls() {
       keyInput.value = "";
       document.querySelector("#account-control").hidden = false;
       document.querySelector("#account-name").textContent = identity.user.display_name;
-      document.querySelector("#access-title").textContent = "Your workspace";
-      document.querySelector("#access-note").textContent = "Conversations are saved privately to your account. New chat starts a separate conversation.";
+      document.querySelector("#access-note").textContent = "Your conversations, saved privately.";
       document.querySelector("#saved-conversations").hidden = false;
       for (const link of document.querySelectorAll(".department-card")) {
         link.hidden = !identity.departments.includes(link.dataset.space);
@@ -51,7 +50,8 @@ async function initializeControls() {
     if (!response.ok) throw new Error("Could not load models");
     const { models, knowledge, semantic } = await response.json();
     for (const { id, external } of models) {
-      model.add(new Option(external ? `${id} (external, billed)` : id, id));
+      const label = id.includes('claude') ? 'Claude · Haiku' : id.includes('openai') ? 'OpenAI · Mini' : id.includes('mock') ? 'Demo assistant' : id;
+      model.add(new Option(label, id));
     }
     if (!model.options.length) throw new Error("No models available");
     model.disabled = false;
@@ -65,23 +65,31 @@ async function initializeControls() {
       if (selected) await openConversation(selected);
     }
   } catch {
-    setError("Could not load models for this space. Reload the page to try again.");
+    setError("Your application could not be loaded. Please reload the page.");
   }
 }
 initializeControls();
-const space = spacePath.split("/").at(-1);
-document.documentElement.dataset.chatSpace = space;
-if (space === "global") {
-  document.querySelector("#portal-intro").hidden = false;
-  document.querySelector("#departments").hidden = false;
-} else {
-  const department = [...document.querySelectorAll(".department-card")]
-    .find((link) => link.dataset.space === space);
-  const title = `${department?.dataset.label ?? space} App`;
-  document.querySelector("#page-title").textContent = title;
-  document.querySelector("#chat-title").textContent = "Chat";
-  document.querySelector("#back-to-portal").hidden = false;
-  document.title = `${title} · EAAF`;
+const slug = spacePath.split('/').at(-1);
+const space = slug === 'general' ? 'global' : slug;
+const experiences = {
+  global: { title: 'General App', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
+  hr: { title: 'HR App', description: 'A little guidance for your working day.', heading: 'How can I help you today?', symbol: 'H', prompts: ['How do I request time off?', 'Where can I find HR guidance?', 'Help me understand a people policy'] },
+  it: { title: 'IT App', description: 'Find your way around tools and support.', heading: 'What do you need help with?', symbol: 'I', prompts: ['How do I connect to the VPN?', 'Help me describe an IT issue', 'Where can I find IT guidance?'] },
+  marketing: { title: 'Marketing App', description: 'Make room for your next good idea.', heading: 'What shall we create today?', symbol: 'M', prompts: ['Where can I find our brand resources?', 'Help me brainstorm campaign ideas', 'Help me prepare a content outline'] },
+};
+const experience = experiences[space];
+document.querySelector('#page-title').textContent = experience.title;
+document.querySelector('#app-description').textContent = experience.description;
+document.querySelector('#welcome-title').textContent = experience.heading;
+document.querySelector('#welcome-symbol').textContent = experience.symbol;
+document.title = `${experience.title} · EAAF Work`;
+for (const link of document.querySelectorAll('.department-card')) {
+  if (link.dataset.space === space) link.setAttribute('aria-current', 'page');
+}
+for (const prompt of experience.prompts) {
+  const button = document.createElement('button'); button.type = 'button'; button.textContent = prompt;
+  button.addEventListener('click', () => { if (!pending) { messageInput.value = prompt; messageInput.focus(); } });
+  document.querySelector('#suggestions').append(button);
 }
 window.addEventListener("pagehide", () => {
   activeRequest?.abort();
@@ -249,7 +257,7 @@ async function sendSavedMessage(content) {
   appendMessage(userMessage);
   appendMessage(result.message, result.sources);
   messageInput.value = "";
-  statusLine.textContent = `Saved · ${model.value}`;
+  statusLine.textContent = 'Conversation saved';
   try { await refreshHistory(); } catch { setError("Reply saved. Reload the page to refresh the conversation list."); }
 }
 
@@ -337,7 +345,7 @@ form.addEventListener("submit", async (event) => {
 
   if (authMode === "oidc") {
     setPending(true);
-    statusLine.textContent = "Waiting for the gateway…";
+    statusLine.textContent = "Preparing your answer…";
     try { await sendSavedMessage(content); }
     catch (error) { setError(error.message || "Could not save this reply. Reopen the conversation to check its status."); }
     finally { setPending(false); messageInput.focus(); }
@@ -349,7 +357,7 @@ form.addEventListener("submit", async (event) => {
   const request = new AbortController();
   activeRequest = request;
   setPending(true);
-  statusLine.textContent = "Waiting for the gateway…";
+  statusLine.textContent = "Preparing your answer…";
 
   try {
     const response = await fetch(`${spacePath}/completions`, {
@@ -376,12 +384,12 @@ form.addEventListener("submit", async (event) => {
         return;
       }
       const detail = typeof result?.detail === "string" ? result.detail : "Gateway request failed";
-      setError(`HTTP ${response.status} · ${detail}`);
+      setError(detail);
       return;
     }
     const reply = result?.choices?.[0]?.message?.content;
     if (typeof reply !== "string") {
-      setError("The gateway returned an unexpected response.");
+      setError("The answer could not be displayed. Please try again.");
       return;
     }
     const assistantMessage = { role: "assistant", content: reply };
@@ -390,10 +398,10 @@ form.addEventListener("submit", async (event) => {
     appendMessage(userMessage);
     appendMessage(assistantMessage, Array.isArray(result.sources) ? result.sources : []);
     messageInput.value = "";
-    statusLine.textContent = `HTTP ${response.status} · ${requestedModel}`;
+    statusLine.textContent = 'Answer ready';
   } catch {
     if (!request.signal.aborted) {
-      setError("Could not reach the gateway. Check that the local stack is running.");
+      setError("Your application is temporarily unavailable. Please try again.");
     }
   } finally {
     activeRequest = null;

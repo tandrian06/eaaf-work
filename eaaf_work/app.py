@@ -35,7 +35,7 @@ PAGE_HEADERS = {
 
 
 def canonical_space(space: str) -> str:
-    canonical = space.lower()
+    canonical = 'global' if space.lower() == 'general' else space.lower()
     if canonical not in SPACES:
         raise HTTPException(404, "Chat space not found")
     return canonical
@@ -145,7 +145,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     @app.middleware('http')
     async def authentication(request, call_next):
         path = request.url.path
-        public = path in ('/healthz', '/readyz', '/auth/login', '/auth/callback', '/auth/signed-out', '/chat-assets') or path.startswith('/chat-assets/')
+        public = path in ('/healthz', '/readyz', '/auth/login', '/auth/callback', '/auth/signed-out') or path.startswith(('/chat-assets/', '/assets/'))
         try:
             if identity and not public:
                 try:
@@ -153,7 +153,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    if request.method == 'GET' and (path == '/' or path in ('/chat/' + space for space in SPACES)):
+                    pages = ('/', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'it', 'marketing')))
+                    if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
                 request.state.work_session = session
@@ -217,21 +218,33 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             raise HTTPException(503, "Gateway unavailable")
         return {"status": "ready"}
 
-    app.mount("/chat-assets", StaticFiles(directory=ASSETS), name="chat-assets")
+    app.mount('/assets', StaticFiles(directory=ASSETS), name='assets')
+
+    @app.get('/chat-assets/{asset}', include_in_schema=False)
+    async def legacy_asset(asset: str):
+        filename = {'chat.js': 'application.js', 'chat.css': 'work.css'}.get(asset)
+        if not filename:
+            raise HTTPException(404)
+        return FileResponse(ASSETS / filename, headers={'Cache-Control': 'no-store'})
 
     @app.get("/", include_in_schema=False)
     async def home():
-        return RedirectResponse("/chat/global")
+        return FileResponse(ASSETS / 'home.html', headers=PAGE_HEADERS)
 
+    @app.get('/applications/{space}', include_in_schema=False, response_model=None)
     @app.get("/chat/{space}", include_in_schema=False, response_model=None)
     async def chat(space: str, request: Request):
         canonical = canonical_space(space)
         if identity:
             identity.authorize_department(request, canonical)
-        if space != canonical:
-            return RedirectResponse(f"/chat/{canonical}")
+        target = '/applications/' + ('general' if canonical == 'global' else canonical)
+        if request.url.path != target:
+            if request.url.query:
+                target += '?' + request.url.query
+            return RedirectResponse(target, status_code=308)
         return FileResponse(ASSETS / "index.html", headers=PAGE_HEADERS)
 
+    @app.get('/applications/{space}/options')
     @app.get("/chat/{space}/options")
     async def options(space: str, request: Request):
         department = canonical_space(space)
@@ -250,6 +263,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         options.update(knowledge=knowledge, semantic=knowledge and options.get("embeddings") is True)
         return JSONResponse(options, headers={"Cache-Control": "no-store"})
 
+    @app.post('/applications/{space}/completions')
     @app.post("/chat/{space}/completions")
     async def complete(space: str, body: ChatRequest, request: Request):
         department = canonical_space(space)
@@ -264,6 +278,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         identity.authorize_department(request, department)
         return request.state.work_session['profile']['id'], department
 
+    @app.get('/applications/{space}/conversations')
     @app.get('/chat/{space}/conversations')
     async def list_conversations(space: str, request: Request, cursor: str | None = None):
         user, department = history_owner(request, space)
@@ -278,6 +293,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 raise HTTPException(422, 'Invalid conversation cursor') from None
         return JSONResponse(await run_in_threadpool(conversations.list, user, department, before), headers=NO_STORE)
 
+    @app.post('/applications/{space}/conversations')
     @app.post('/chat/{space}/conversations')
     async def new_conversation(space: str, body: ConversationSettings, request: Request):
         user, department = history_owner(request, space)
@@ -291,11 +307,13 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         row = await run_in_threadpool(conversations.create, user, department, body.model, body.use_knowledge, body.retrieval)
         return JSONResponse(row, status_code=201, headers=NO_STORE)
 
+    @app.get('/applications/{space}/conversations/{conversation_id}')
     @app.get('/chat/{space}/conversations/{conversation_id}')
     async def get_conversation(space: str, conversation_id: UUID, request: Request):
         user, department = history_owner(request, space)
         return JSONResponse(await run_in_threadpool(conversations.get, user, department, conversation_id), headers=NO_STORE)
 
+    @app.post('/applications/{space}/conversations/{conversation_id}/turns')
     @app.post('/chat/{space}/conversations/{conversation_id}/turns')
     async def saved_turn(space: str, conversation_id: UUID, body: SavedTurn, request: Request):
         user, department = history_owner(request, space)

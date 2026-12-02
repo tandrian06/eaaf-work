@@ -1,5 +1,19 @@
 # EAAF Work
 
+## Home and applications
+
+The Home page (`/`) opens General App, HR App, IT App and Marketing App according
+to the signed-in user's access. Application URLs are `/applications/general`,
+`/applications/hr`, `/applications/it` and `/applications/marketing`. Each application
+includes conversations and private saved history; more capabilities can be added
+to the application later. Settings contains assistant selection and optional search
+choices. The interface does not expose Gateway administration to signed-in users.
+
+Existing `/chat/...` page links redirect to their application equivalent, preserving
+conversation links. General App continues to use the internal `global` department,
+so this rename does not move or reset existing conversations. Existing Core API
+paths and old Work API endpoints remain compatible.
+
 EAAF Work is the chat and document-search application for EAAF. It serves the Global, HR, IT, and Marketing spaces and connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
 
 For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
