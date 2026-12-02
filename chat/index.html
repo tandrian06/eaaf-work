@@ -46,6 +46,13 @@
         <select id="model" disabled></select>
         <p class="muted">Model access depends on the policy for this space.</p>
         <div id="access-note" class="note">This page keeps the conversation and key in memory. Requests go to the configured gateway. Changing the key starts a new conversation.</div>
+        <section id="saved-conversations" class="saved-conversations" aria-labelledby="saved-title" hidden>
+          <h2 id="saved-title">Your conversations</h2>
+          <p class="muted">Private to your account, in this space.</p>
+          <p id="history-empty" class="muted">No saved conversations yet.</p>
+          <ul id="conversation-list" class="conversation-list"></ul>
+          <button id="history-more" type="button" hidden>Load more</button>
+        </section>
       </aside>
       <section class="chat" aria-labelledby="chat-title">
         <div class="chat-heading">

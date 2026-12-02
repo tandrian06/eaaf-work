@@ -1,11 +1,15 @@
 import os
+import asyncio
+import json
 import ssl
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
+from uuid import UUID
 
 import httpx
+import psycopg
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.responses import HTMLResponse
@@ -15,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
+from .conversations import Conversations, ConversationError
 
 ASSETS = Path(__file__).resolve().parents[1] / "chat"
 KNOWLEDGE = ASSETS.parent / "config" / "knowledge.yaml"
@@ -51,6 +56,20 @@ class ChatRequest(BaseModel):
     retrieval: Literal["keyword", "semantic"] = "keyword"
 
 
+class ConversationSettings(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    model: str = Field(min_length=1, max_length=200)
+    use_knowledge: bool = False
+    retrieval: Literal['keyword', 'semantic'] = 'keyword'
+
+
+class SavedTurn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    request_id: UUID
+    revision: int = Field(ge=0)
+    content: str = Field(min_length=1, max_length=16000)
+
+
 def credential(request: Request, department: str) -> dict[str, str]:
     if request.app.state.identity:
         return {"Authorization": "Bearer " + request.app.state.server_keys[department]}
@@ -76,12 +95,13 @@ def relay(upstream: httpx.Response) -> Response:
     return Response(upstream.content, status_code=upstream.status_code, media_type="application/json", headers=headers)
 
 
-def create_app(gateway_url: str | None = None, transport=None, *, identity_settings=None, session_store=None, oidc_transport=None) -> FastAPI:
+def create_app(gateway_url: str | None = None, transport=None, *, identity_settings=None, session_store=None, oidc_transport=None, conversation_store=None) -> FastAPI:
     mode = os.getenv('EAAF_AUTH_MODE', 'key')
     if mode not in ('key', 'oidc'):
         raise ValueError('Unsupported authentication mode')
     enabled = mode == 'oidc' or identity_settings is not None
     identity = Identity(identity_settings or IdentitySettings.from_env(), session_store, oidc_transport) if enabled else None
+    conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.identity = identity
@@ -94,6 +114,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 app.state.server_keys[space] = value
             try:
                 await identity.initialize()
+                await run_in_threadpool(conversations.initialize)
             except Exception:
                 raise RuntimeError('Work identity configuration or storage could not be initialized') from None
         ca_file = os.getenv("EAAF_GATEWAY_CA_FILE")
@@ -112,6 +133,14 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
 
     app = FastAPI(title="EAAF Work", lifespan=lifespan, docs_url=None if identity else '/docs',
                   redoc_url=None if identity else '/redoc', openapi_url=None if identity else '/openapi.json')
+
+    @app.exception_handler(ConversationError)
+    async def conversation_error(request, error):
+        return JSONResponse({'detail': error.message}, status_code=error.status, headers=NO_STORE)
+
+    @app.exception_handler(psycopg.Error)
+    async def storage_error(request, error):
+        return JSONResponse({'detail': 'Conversation storage is temporarily unavailable'}, status_code=503, headers=NO_STORE)
 
     @app.middleware('http')
     async def authentication(request, call_next):
@@ -145,7 +174,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         session = request.state.work_session
         profile = session['profile']
         return JSONResponse({'mode': 'oidc', 'user': {'id': profile['id'], 'display_name': profile['display_name']},
-                             'departments': identity.departments(profile), 'csrf_token': session['csrf_token']}, headers=NO_STORE)
+                             'departments': identity.departments(profile), 'csrf_token': session['csrf_token'],
+                             'saved_conversations': True}, headers=NO_STORE)
 
     @app.get('/auth/login', include_in_schema=False)
     async def login(request: Request):
@@ -225,6 +255,83 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         department = canonical_space(space)
         if identity:
             identity.authorize_department(request, department)
+        return await generate(department, body, request)
+
+    def history_owner(request, space):
+        if not identity:
+            raise HTTPException(404, 'Saved conversations require user sign-in')
+        department = canonical_space(space)
+        identity.authorize_department(request, department)
+        return request.state.work_session['profile']['id'], department
+
+    @app.get('/chat/{space}/conversations')
+    async def list_conversations(space: str, request: Request, cursor: str | None = None):
+        user, department = history_owner(request, space)
+        before = None
+        if cursor:
+            try:
+                timestamp, identifier = cursor.split(':', 1)
+                before = (int(timestamp), str(UUID(identifier)))
+                if not 0 <= before[0] <= 9223372036854775807:
+                    raise ValueError()
+            except ValueError:
+                raise HTTPException(422, 'Invalid conversation cursor') from None
+        return JSONResponse(await run_in_threadpool(conversations.list, user, department, before), headers=NO_STORE)
+
+    @app.post('/chat/{space}/conversations')
+    async def new_conversation(space: str, body: ConversationSettings, request: Request):
+        user, department = history_owner(request, space)
+        # Core must authorize the selected model before a persistent conversation is created.
+        authorization = await call_gateway(request.app.state.gateway, 'POST', f'/chat/{department}/authorize',
+                                            json={'model': body.model}, headers=credential(request, department))
+        if authorization.status_code != 204:
+            if authorization.is_success:
+                raise HTTPException(502, 'Gateway returned an unexpected authorization response')
+            return relay(authorization)
+        row = await run_in_threadpool(conversations.create, user, department, body.model, body.use_knowledge, body.retrieval)
+        return JSONResponse(row, status_code=201, headers=NO_STORE)
+
+    @app.get('/chat/{space}/conversations/{conversation_id}')
+    async def get_conversation(space: str, conversation_id: UUID, request: Request):
+        user, department = history_owner(request, space)
+        return JSONResponse(await run_in_threadpool(conversations.get, user, department, conversation_id), headers=NO_STORE)
+
+    @app.post('/chat/{space}/conversations/{conversation_id}/turns')
+    async def saved_turn(space: str, conversation_id: UUID, body: SavedTurn, request: Request):
+        user, department = history_owner(request, space)
+        if not body.content.strip():
+            raise HTTPException(422, 'Enter a message')
+        turn = await run_in_threadpool(conversations.begin, user, department, conversation_id,
+                                      body.request_id, body.revision, body.content)
+        if 'cached' in turn:
+            return JSONResponse(turn['cached'], headers=NO_STORE)
+        try:
+            settings = turn['conversation']
+            response = await generate(department, ChatRequest(model=settings['model'], messages=turn['messages'],
+                use_knowledge=settings['use_knowledge'], retrieval=settings['retrieval']), request)
+            if response.status_code != 200:
+                await run_in_threadpool(conversations.abort, user, department, conversation_id, body.request_id)
+                return response
+            try:
+                result = json.loads(response.body)
+                reply = result['choices'][0]['message']['content']
+                sources = result.get('sources', [])
+            except (ValueError, KeyError, IndexError, TypeError):
+                raise HTTPException(502, 'Gateway returned an invalid completion') from None
+            if not isinstance(reply, str) or not reply or len(reply) > 200000 or not isinstance(sources, list):
+                raise HTTPException(502, 'Gateway returned an invalid completion')
+            saved = await run_in_threadpool(conversations.finish, user, department, conversation_id,
+                                           body.request_id, body.content, reply, sources)
+            return JSONResponse(saved, headers=NO_STORE)
+        except BaseException:
+            # A disconnected browser must not leave the conversation locked indefinitely.
+            try:
+                await asyncio.shield(run_in_threadpool(conversations.abort, user, department, conversation_id, body.request_id))
+            except Exception:
+                pass  # The bounded lease also permits recovery after process/storage failure.
+            raise
+
+    async def generate(department: str, body: ChatRequest, request: Request):
         gateway = request.app.state.gateway
         headers = credential(request, department)
         path = f"/chat/{department}"

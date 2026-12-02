@@ -134,6 +134,12 @@ textarea { resize: vertical; }
 .muted, .note { color: var(--muted); font-size: .86rem; }
 .muted { margin: 8px 0; }
 .note { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+.saved-conversations { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 16px; }
+.conversation-list { list-style: none; padding: 0; max-height: 340px; overflow-y: auto; }
+.conversation-list li + li { margin-top: 8px; }
+.conversation-list button { width: 100%; text-align: left; overflow-wrap: anywhere; font-weight: 500; }
+.conversation-list button[aria-current="true"] { background: var(--tint); border-color: var(--accent); }
+.conversation-list small { display: block; color: var(--muted); font-size: .75rem; margin-top: 3px; }
 button {
   background: #fff;
   color: var(--accent);

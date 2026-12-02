@@ -16,6 +16,12 @@ const spacePath = window.location.pathname;
 let authMode = "key";
 let csrfToken = "";
 let userId = "";
+let conversationId = null;
+let conversationRevision = 0;
+let retryTurn = null;
+let historyCursor = null;
+const conversationList = document.querySelector("#conversation-list");
+const historyMore = document.querySelector("#history-more");
 const authChannel = window.BroadcastChannel ? new BroadcastChannel("eaaf-work-auth") : null;
 async function initializeControls() {
   try {
@@ -35,7 +41,8 @@ async function initializeControls() {
       document.querySelector("#account-control").hidden = false;
       document.querySelector("#account-name").textContent = identity.user.display_name;
       document.querySelector("#access-title").textContent = "Your workspace";
-      document.querySelector("#access-note").textContent = "Department access is managed through your account. This conversation stays in this tab.";
+      document.querySelector("#access-note").textContent = "Conversations are saved privately to your account. New chat starts a separate conversation.";
+      document.querySelector("#saved-conversations").hidden = false;
       for (const link of document.querySelectorAll(".department-card")) {
         link.hidden = !identity.departments.includes(link.dataset.space);
       }
@@ -52,6 +59,11 @@ async function initializeControls() {
     document.querySelector("#knowledge-control").hidden = !knowledge;
     semanticAvailable = semantic;
     retrievalControl.hidden = !semanticAvailable || !useKnowledge.checked;
+    if (authMode === "oidc") {
+      await refreshHistory();
+      const selected = new URLSearchParams(window.location.search).get("conversation");
+      if (selected) await openConversation(selected);
+    }
   } catch {
     setError("Could not load models for this space. Reload the page to try again.");
   }
@@ -76,7 +88,9 @@ window.addEventListener("pagehide", () => {
   keyInput.value = "";
   syncKey();
   clearConversation();
+  conversationList.replaceChildren();
 });
+window.addEventListener("pageshow", (event) => { if (event.persisted) window.location.reload(); });
 
 let history = [];
 let conversationKey = "";
@@ -123,6 +137,120 @@ function clearConversation() {
   emptyState.hidden = false;
   statusLine.textContent = "";
   setError();
+}
+
+function selectConversation(identifier) {
+  conversationId = identifier;
+  const url = new URL(window.location.href);
+  if (identifier) url.searchParams.set("conversation", identifier);
+  else url.searchParams.delete("conversation");
+  window.history.replaceState(null, "", url);
+  for (const button of conversationList.querySelectorAll("button")) {
+    button.setAttribute("aria-current", String(button.dataset.conversation === identifier));
+  }
+}
+
+function startNewConversation() {
+  clearConversation();
+  selectConversation(null);
+  conversationRevision = 0;
+  retryTurn = null;
+}
+
+async function historyFetch(path, options = {}) {
+  const response = await fetch(path, { cache: "no-store", redirect: "error", ...options });
+  if (response.status === 401) {
+    clearConversation();
+    conversationList.replaceChildren();
+    window.location.assign(`/auth/login?return_to=${encodeURIComponent(spacePath)}`);
+    throw new Error("Sign in again to continue.");
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.detail || "Could not access saved conversations.");
+  return result;
+}
+
+async function refreshHistory(more = false) {
+  const suffix = more && historyCursor ? `?cursor=${encodeURIComponent(historyCursor)}` : "";
+  const result = await historyFetch(`${spacePath}/conversations${suffix}`);
+  if (!more) conversationList.replaceChildren();
+  for (const conversation of result.conversations) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.conversation = conversation.id;
+    button.setAttribute("aria-current", String(conversation.id === conversationId));
+    button.textContent = conversation.title;
+    const date = document.createElement("small");
+    date.textContent = new Date(conversation.updated_at).toLocaleString();
+    button.append(date);
+    button.addEventListener("click", () => {
+      if (pending) return;
+      openConversation(conversation.id).catch((error) => setError(error.message));
+    });
+    item.append(button);
+    conversationList.append(item);
+  }
+  historyCursor = result.next_cursor;
+  historyMore.hidden = !historyCursor;
+  document.querySelector("#history-empty").hidden = conversationList.childElementCount > 0;
+}
+
+async function openConversation(identifier) {
+  setPending(true);
+  try {
+    const saved = await historyFetch(`${spacePath}/conversations/${encodeURIComponent(identifier)}`);
+    clearConversation();
+    selectConversation(saved.id);
+    conversationRevision = saved.revision;
+    retryTurn = null;
+    history = saved.messages.map(({ role, content }) => ({ role, content }));
+    emptyState.hidden = history.length > 0;
+    for (const message of saved.messages) appendMessage(message, message.sources || []);
+    if (![...model.options].some((option) => option.value === saved.model)) {
+      model.add(new Option(`${saved.model} (unavailable)`, saved.model));
+    }
+    model.value = saved.model;
+    useKnowledge.checked = saved.use_knowledge;
+    retrieval.value = saved.retrieval;
+    retrievalControl.hidden = !semanticAvailable || !useKnowledge.checked;
+    messageInput.value = "";
+    statusLine.textContent = saved.generating ? "A reply is still being generated. Reopen this conversation shortly." : "Saved conversation loaded.";
+  } finally { setPending(false); }
+}
+
+historyMore.addEventListener("click", () => {
+  if (!pending) refreshHistory(true).catch((error) => setError(error.message));
+});
+
+async function sendSavedMessage(content) {
+  if (!conversationId) {
+    const created = await historyFetch(`${spacePath}/conversations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ model: model.value, use_knowledge: useKnowledge.checked, retrieval: retrieval.value }),
+    });
+    selectConversation(created.id);
+    conversationRevision = created.revision;
+  }
+  if (!retryTurn || retryTurn.content !== content) {
+    retryTurn = { request_id: crypto.randomUUID(), revision: conversationRevision, content };
+  }
+  const result = await historyFetch(`${spacePath}/conversations/${conversationId}/turns`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify(retryTurn),
+  });
+  conversationRevision = result.revision;
+  retryTurn = null;
+  const userMessage = { role: "user", content };
+  history.push(userMessage, result.message);
+  emptyState.hidden = true;
+  appendMessage(userMessage);
+  appendMessage(result.message, result.sources);
+  messageInput.value = "";
+  statusLine.textContent = `Saved · ${model.value}`;
+  try { await refreshHistory(); } catch { setError("Reply saved. Reload the page to refresh the conversation list."); }
 }
 
 function syncKey() {
@@ -173,11 +301,12 @@ function appendMessage({ role, content }, sources = []) {
 keyInput.addEventListener("input", syncKey);
 useKnowledge.addEventListener("change", () => {
   retrievalControl.hidden = !semanticAvailable || !useKnowledge.checked;
-  clearConversation();
+  startNewConversation();
 });
-retrieval.addEventListener("change", clearConversation);
+retrieval.addEventListener("change", startNewConversation);
+model.addEventListener("change", startNewConversation);
 newChat.addEventListener("click", () => {
-  clearConversation();
+  startNewConversation();
   messageInput.value = "";
   messageInput.focus();
 });
@@ -203,6 +332,15 @@ form.addEventListener("submit", async (event) => {
   if (!content) {
     setError("Enter a message to send.");
     messageInput.focus();
+    return;
+  }
+
+  if (authMode === "oidc") {
+    setPending(true);
+    statusLine.textContent = "Waiting for the gateway…";
+    try { await sendSavedMessage(content); }
+    catch (error) { setError(error.message || "Could not save this reply. Reopen the conversation to check its status."); }
+    finally { setPending(false); messageInput.focus(); }
     return;
   }
 

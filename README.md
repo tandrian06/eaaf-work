@@ -6,9 +6,10 @@ For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
 Core is deployed separately; the chart references its API and optional private CA.
 
 Optional [user authentication with standard OIDC](docs/user-authentication.md)
-adds server-side sessions and department groups. The AWS deployment uses Cognito;
-the default local demo continues to use application keys. Conversation history
-remains in browser memory in this increment.
+adds server-side sessions, department groups and private saved conversations.
+The AWS deployment uses Cognito and PostgreSQL. Signed-in users can reopen their
+conversations after reloading or signing in again; RAG sources remain attached to
+their replies. The default local application-key demo remains in-memory.
 
 ## Run locally
 
