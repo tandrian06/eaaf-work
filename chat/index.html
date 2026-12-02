@@ -1,92 +1,29 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EAAF Chat</title>
-  <link rel="stylesheet" href="/chat-assets/chat.css">
-  <script src="/chat-assets/chat.js" defer></script>
-</head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="EAAF portal">EAAF <span>Portal</span></a>
-    <div id="account-control" hidden><span id="account-name"></span> <button id="sign-out" type="button">Sign out</button></div>
-  </header>
-  <main class="page">
-    <header class="page-heading">
-      <a id="back-to-portal" class="back-link" href="/" hidden>← Back to portal</a>
-      <p class="eyebrow">Enterprise AI workspace</p>
-      <h1 id="page-title">EAAF Portal</h1>
-      <p id="portal-intro" class="muted" hidden>Start with the general chat or open a department app.</p>
-    </header>
-    <nav id="departments" class="department-links" aria-label="Department apps" hidden>
-      <a class="department-card" data-space="hr" data-label="HR" href="/chat/hr">
-        <strong>HR App</strong>
-        <span>Human Resources</span>
-      </a>
-      <a class="department-card" data-space="it" data-label="IT" href="/chat/it">
-        <strong>IT App</strong>
-        <span>Information Technology</span>
-      </a>
-      <a class="department-card" data-space="marketing" data-label="Marketing" href="/chat/marketing">
-        <strong>Marketing App</strong>
-        <span>Marketing and communications</span>
-      </a>
-    </nav>
-    <div class="layout">
-      <aside class="settings" aria-label="Gateway settings">
-        <p class="eyebrow">Gateway settings</p>
-        <h2 id="access-title">Application access</h2>
-        <div id="application-key-control" hidden>
-        <label for="application-key">Application key</label>
-        <input id="application-key" type="password" autocomplete="off" spellcheck="false" placeholder="Enter a bearer token">
-        <p class="muted">Paste the key for this space from your local .env file.</p>
-        </div>
-        <label for="model">Model</label>
-        <select id="model" disabled></select>
-        <p class="muted">Model access depends on the policy for this space.</p>
-        <div id="access-note" class="note">This page keeps the conversation and key in memory. Requests go to the configured gateway. Changing the key starts a new conversation.</div>
-        <section id="saved-conversations" class="saved-conversations" aria-labelledby="saved-title" hidden>
-          <h2 id="saved-title">Your conversations</h2>
-          <p class="muted">Private to your account, in this space.</p>
-          <p id="history-empty" class="muted">No saved conversations yet.</p>
-          <ul id="conversation-list" class="conversation-list"></ul>
-          <button id="history-more" type="button" hidden>Load more</button>
-        </section>
-      </aside>
-      <section class="chat" aria-labelledby="chat-title">
-        <div class="chat-heading">
-          <div>
-            <p class="eyebrow">Governed chat</p>
-            <h2 id="chat-title">Global Chat</h2>
-          </div>
-          <button id="new-chat" type="button">New chat</button>
-        </div>
-        <p id="empty-state" class="empty">Send a message to see how EAAF handles it. Mock models return a fixed reply. External models send messages to their provider.</p>
-        <ol id="messages" class="messages" aria-label="Conversation messages" aria-live="polite"></ol>
-        <div class="composer">
-        <div id="knowledge-control" class="knowledge-control" hidden>
-          <label><input id="use-knowledge" type="checkbox"> Use department knowledge</label>
-          <p class="muted">Search fictional documents from this department. Changing mode starts a new conversation.</p>
-          <div id="retrieval-control" hidden>
-            <label for="retrieval">Search method</label>
-            <select id="retrieval">
-              <option value="keyword">Keywords (local)</option>
-              <option value="semantic">Semantic search (OpenAI, billed)</option>
-            </select>
-            <p class="muted">Semantic search sends the question and department documents to OpenAI for embeddings, even with a mock response model.</p>
-          </div>
-        </div>
-          <p id="status" class="status" role="status"></p>
-          <p id="error" class="error" role="alert" hidden></p>
-          <form id="composer">
-            <label for="message">Your message</label>
-            <textarea id="message" rows="3" placeholder="Try: Hello, EAAF." required></textarea>
-            <button id="send" class="primary" type="submit" disabled>Send message</button>
-          </form>
-        </div>
-      </section>
-    </div>
-  </main>
-</body>
-</html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EAAF Work</title><link rel="stylesheet" href="/assets/work.css"><script src="/assets/application.js" defer></script></head>
+<body><div class="workspace">
+<aside class="sidebar">
+  <a class="brand" href="/"><span class="brand-mark">E</span><span>EAAF <b>Work</b></span></a>
+  <a class="home-link" href="/">⌂ <span>Home</span></a><p class="nav-label">Your applications</p>
+  <nav class="app-navigation" aria-label="Applications">
+    <a class="department-card" data-space="global" data-label="General" href="/applications/general"><span class="app-symbol general">✦</span>General App</a>
+    <a class="department-card" data-space="hr" data-label="HR" href="/applications/hr"><span class="app-symbol hr">H</span>HR App</a>
+    <a class="department-card" data-space="it" data-label="IT" href="/applications/it"><span class="app-symbol it">I</span>IT App</a>
+    <a class="department-card" data-space="marketing" data-label="Marketing" href="/applications/marketing"><span class="app-symbol marketing">M</span>Marketing App</a>
+  </nav>
+  <button id="new-chat" class="new-conversation" type="button">＋ New conversation</button>
+  <section id="saved-conversations" class="saved-conversations" aria-labelledby="saved-title" hidden><h2 id="saved-title" class="nav-label">Recent conversations</h2><p id="history-empty" class="muted">Your conversations will appear here.</p><ul id="conversation-list" class="conversation-list"></ul><button id="history-more" class="text-button" type="button" hidden>Load more</button></section>
+  <p id="access-note" class="sidebar-note">A little help for your everyday work.</p>
+</aside>
+<main class="application-main">
+  <header class="application-header"><div><p class="eyebrow">Your workspace</p><h1 id="page-title">General App</h1></div><div class="header-actions">
+    <details class="settings-popover"><summary>⚙ Settings</summary><section class="settings" aria-label="Settings"><h2 id="access-title">Settings</h2><div id="application-key-control" hidden><label for="application-key">Access key</label><input id="application-key" type="password" autocomplete="off" placeholder="Your application key"></div><label for="model">Assistant</label><select id="model" disabled></select><div id="retrieval-control" hidden><label for="retrieval">Find information</label><select id="retrieval"><option value="keyword">Match words</option><option value="semantic">Match meaning · OpenAI</option></select><p class="muted">Meaning-based search uses OpenAI to find relevant passages.</p></div><p class="muted">Changing these choices starts a new conversation.</p></section></details>
+    <div id="account-control" class="account-control" hidden><span id="account-name"></span><button id="sign-out" class="text-button" type="button">Sign out</button></div>
+  </div></header>
+  <div class="application-tabs"><span class="active-tab">Conversations</span><span id="app-description" class="muted">Think, write and get things done.</span></div>
+  <section class="conversation-area" aria-label="Conversation">
+    <div id="empty-state" class="welcome"><div id="welcome-symbol" class="welcome-symbol">✦</div><p class="eyebrow" id="welcome-label">A little help, a fresh perspective</p><h2 id="welcome-title">What can I help you with?</h2><p id="welcome-description">Ask a question, explore an idea or make a start on something new.</p><div id="suggestions" class="suggestions"></div></div>
+    <ol id="messages" class="messages" aria-label="Conversation messages" aria-live="polite"></ol>
+    <div class="composer"><p id="status" class="status" role="status"></p><p id="error" class="error" role="alert" hidden></p><form id="composer"><label class="sr-only" for="message">Your message</label><textarea id="message" rows="3" placeholder="Ask a question…" required></textarea><div class="composer-actions"><div id="knowledge-control" class="knowledge-control" hidden><label><input id="use-knowledge" type="checkbox"> Use department resources</label></div><button id="send" class="primary" type="submit" disabled>Send ↑</button></div></form><p class="composer-note">A helpful starting point. Always review important information.</p></div>
+  </section>
+</main></div></body></html>

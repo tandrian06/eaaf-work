@@ -100,6 +100,8 @@ def test_saved_turn_restores_sources_and_server_owned_context(saved_browser):
     assert [message['role'] for message in messages] == ['system', 'user', 'assistant', 'user']
     assert messages[1]['content'] == turn['content']
     assert client.get('/chat/hr/conversations').json()['conversations'][0]['id'] == conversation
+    assert client.get('/applications/hr/conversations/' + conversation).json()['id'] == conversation
+    assert client.get('/applications/hr/conversations').json()['conversations'][0]['id'] == conversation
     assert client.get(path).headers['cache-control'] == 'no-store'
 
 

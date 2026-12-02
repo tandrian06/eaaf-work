@@ -9,13 +9,19 @@ from eaaf_work.app import create_app
 def test_chat_pages_and_assets():
     with TestClient(create_app()) as client:
         home = client.get("/", follow_redirects=False)
-        assert home.headers["location"] == "/chat/global"
-        assert client.get("/chat/HR", follow_redirects=False).headers["location"] == "/chat/hr"
+        assert home.status_code == 200 and 'Home · EAAF Work' in home.text
+        assert '/applications/general' in home.text
+        assert client.get("/chat/HR", follow_redirects=False).headers["location"] == "/applications/hr"
+        redirected = client.get('/chat/global?conversation=example', follow_redirects=False)
+        assert redirected.status_code == 308
+        assert redirected.headers['location'] == '/applications/general?conversation=example'
         assert client.get("/chat/unknown").status_code == 404
-        page = client.get("/chat/hr")
-        assert "/chat-assets/chat.css" in page.text
+        page = client.get("/applications/hr")
+        assert "/assets/work.css" in page.text
+        assert 'Gateway settings' not in page.text and 'Model access depends' not in page.text
         assert "connect-src 'self'" in page.headers["content-security-policy"]
         assert client.get("/chat-assets/chat.css").status_code == 200
+        assert client.get('/assets/home.js').status_code == 200
 
 
 def test_gateway_denial_stops_before_document_retrieval(monkeypatch):
