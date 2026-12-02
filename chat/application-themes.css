@@ -1,0 +1,77 @@
+/* One palette per application, shared by its Home card and workspace. */
+:root, .application-card[data-space="global"] {
+  --app-accent: #446136;
+  --app-hover: #304b26;
+  --app-soft: #e7efdf;
+  --app-card: #f0f5e9;
+  --app-sidebar: #f0f3ed;
+  --app-canvas: #fcfdfb;
+  --app-line: #dce5d5;
+}
+:root[data-application="hr"], .application-card[data-space="hr"] {
+  --app-accent: #176f6c;
+  --app-hover: #105451;
+  --app-soft: #dcefeb;
+  --app-card: #edf8f5;
+  --app-sidebar: #edf5f2;
+  --app-canvas: #fbfefd;
+  --app-line: #d1e5df;
+}
+:root[data-application="it"], .application-card[data-space="it"] {
+  --app-accent: #4659a4;
+  --app-hover: #334487;
+  --app-soft: #e3e9fa;
+  --app-card: #f0f3fd;
+  --app-sidebar: #eff2f9;
+  --app-canvas: #fcfcff;
+  --app-line: #d8dff0;
+}
+:root[data-application="marketing"], .application-card[data-space="marketing"] {
+  --app-accent: #a95328;
+  --app-hover: #843d1a;
+  --app-soft: #f8e4d7;
+  --app-card: #fff3e9;
+  --app-sidebar: #faf1e9;
+  --app-canvas: #fffdfa;
+  --app-line: #efdccd;
+}
+:root[data-application] {
+  --accent: var(--app-accent);
+  --tint: var(--app-soft);
+  --line: var(--app-line);
+  color: #29333c;
+}
+:root[data-application] :focus-visible { outline-color: var(--app-accent); }
+.sidebar { background: var(--app-sidebar); }
+.application-main { background: var(--app-canvas); }
+.workspace .brand-mark { background: var(--app-accent); }
+.department-card:hover, .department-card[aria-current="page"],
+.conversation-list button[aria-current="true"] {
+  background: var(--app-soft);
+  color: var(--app-accent);
+}
+.new-conversation { border-color: var(--app-line); color: var(--app-accent); }
+.active-tab { color: var(--app-accent); border-color: var(--app-accent); }
+.welcome-symbol { background: var(--app-soft); color: var(--app-accent); }
+.suggestions button { border-color: var(--app-line); color: var(--app-accent); }
+.suggestions button:hover { background: var(--app-card); }
+.suggestions button:before { color: var(--app-accent); }
+.message.user { background: var(--app-soft); }
+.message.assistant { background: var(--app-card); }
+.sources summary, .status { color: var(--app-accent); }
+.composer form { border-color: var(--app-line); }
+.composer form:focus-within { border-color: var(--app-accent); }
+.knowledge-control input { accent-color: var(--app-accent); }
+.primary { background: var(--app-accent); border-color: var(--app-accent); }
+.primary:hover:not(:disabled) { background: var(--app-hover); }
+.app-symbol.general { background: #e7efdf; color: #446136; }
+.app-symbol.hr { background: #dcefeb; color: #176f6c; }
+.app-symbol.it { background: #e3e9fa; color: #4659a4; }
+.app-symbol.marketing { background: #f8e4d7; color: #a95328; }
+.application-card { background: var(--app-card); border-color: var(--app-line); }
+.application-card:hover { border-color: var(--app-accent); }
+.application-card h3, .application-card .card-top, .application-card .card-footer {
+  color: var(--app-accent);
+}
+.application-card > p { color: #687480; }
+.application-card .card-footer { border-color: var(--app-line); }

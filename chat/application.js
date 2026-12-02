@@ -71,6 +71,7 @@ async function initializeControls() {
 initializeControls();
 const slug = spacePath.split('/').at(-1);
 const space = slug === 'general' ? 'global' : slug;
+document.documentElement.dataset.application = space;
 const experiences = {
   global: { title: 'General App', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
   hr: { title: 'HR App', description: 'A little guidance for your working day.', heading: 'How can I help you today?', symbol: 'H', prompts: ['How do I request time off?', 'Where can I find HR guidance?', 'Help me understand a people policy'] },
