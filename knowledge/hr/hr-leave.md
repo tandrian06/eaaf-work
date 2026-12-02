@@ -1,3 +1,3 @@
 # Leave requests
 
-Submit a planned leave request in the fictional People Portal at least five working days before the first day off. Your manager approves it in the same portal.
+This fictional preparation checklist records the employee, requested dates, duration and an optional note. Keep the request awaiting review by the employer until it has been approved. The current assistant can help draft a request, but cannot submit, approve or record leave in an employment system. This example does not define a real employer policy.

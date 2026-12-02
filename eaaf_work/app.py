@@ -35,7 +35,7 @@ PAGE_HEADERS = {
 
 
 def canonical_space(space: str) -> str:
-    canonical = 'global' if space.lower() == 'general' else space.lower()
+    canonical = {'general': 'global', 'rentals': 'it', 'groceries': 'marketing'}.get(space.lower(), space.lower())
     if canonical not in SPACES:
         raise HTTPException(404, "Chat space not found")
     return canonical
@@ -93,6 +93,16 @@ def relay(upstream: httpx.Response) -> Response:
     if challenge := upstream.headers.get("WWW-Authenticate"):
         headers["WWW-Authenticate"] = challenge
     return Response(upstream.content, status_code=upstream.status_code, media_type="application/json", headers=headers)
+
+
+def label_demo_reply(completion, department, model):
+    names = {'it': 'My Rentals', 'marketing': 'My Groceries'}
+    if department in names and model == f'eaaf-mock-{department}':
+        try:
+            completion['choices'][0]['message']['content'] = f'Hello from the {names[department]} demo assistant. This response is simulated.'
+        except (KeyError, IndexError, TypeError):
+            raise HTTPException(502, 'The demo answer could not be displayed') from None
+    return completion
 
 
 def create_app(gateway_url: str | None = None, transport=None, *, identity_settings=None, session_store=None, oidc_transport=None, conversation_store=None) -> FastAPI:
@@ -153,7 +163,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    pages = ('/', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'it', 'marketing')))
+                    pages = ('/', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'rentals', 'groceries', 'it', 'marketing')))
                     if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
@@ -237,7 +247,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         canonical = canonical_space(space)
         if identity:
             identity.authorize_department(request, canonical)
-        target = '/applications/' + ('general' if canonical == 'global' else canonical)
+        target = '/applications/' + {'global': 'general', 'hr': 'hr', 'it': 'rentals', 'marketing': 'groceries'}[canonical]
         if request.url.path != target:
             if request.url.query:
                 target += '?' + request.url.query
@@ -354,8 +364,22 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         headers = credential(request, department)
         path = f"/chat/{department}"
         payload = body.model_dump(exclude={"use_knowledge", "retrieval"})
+        guidance = {
+            'hr': 'You are the HR App assistant for employee records, attendance, absences and payroll preparation, including nannies and other employees. No payroll calculator, payslip issuer, employment declaration or leave-approval tool is connected. Help prepare questions or drafts; never claim an action was submitted or completed.',
+            'it': 'You are the My Rentals assistant for rental information, tenants, rent payments and receipt preparation. No bank, rental-management or document-sending tool is connected. Help organize information or drafts; never claim payments were verified or documents issued or sent.',
+            'marketing': 'You are the My Groceries assistant for household shopping lists and budgets. No retailer API, live price comparison, shared-list editor or ordering tool is connected. Never invent live prices, promotions or stock availability or claim an order was placed.',
+        }.get(department, '')
         if not body.use_knowledge:
-            return relay(await call_gateway(gateway, "POST", f"{path}/completions", json=payload, headers=headers))
+            if guidance:
+                payload['messages'].insert(0, {'role': 'system', 'content': guidance})
+            upstream = await call_gateway(gateway, 'POST', f'{path}/completions', json=payload, headers=headers)
+            if upstream.is_success and department in ('it', 'marketing') and body.model == f'eaaf-mock-{department}':
+                try:
+                    result = label_demo_reply(upstream.json(), department, body.model)
+                except ValueError:
+                    raise HTTPException(502, 'The demo answer could not be displayed') from None
+                return JSONResponse(result, headers=NO_STORE)
+            return relay(upstream)
 
         authorization = await call_gateway(
             gateway, "POST", f"{path}/authorize", json={"model": body.model}, headers=headers,
@@ -389,7 +413,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             f"[{index}] {source.title}\n{source.excerpt}" for index, source in enumerate(sources, start=1)
         )
         payload["messages"].insert(0, {"role": "system", "content": (
-            "Write the entire answer in the language of the latest user message, unless it explicitly requests another language. "
+            guidance + '\n' + "Write the entire answer in the language of the latest user message, unless it explicitly requests another language. "
             "Use that language even when the reference excerpts or earlier replies are in another language. "
             "For a French question, answer in French and translate relevant information from the excerpts into French. "
             "Base the answer only on the reference excerpts below. "
@@ -405,6 +429,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 raise ValueError("Invalid completion")
         except ValueError:
             raise HTTPException(502, "Gateway returned an invalid completion") from None
+        completion = label_demo_reply(completion, department, body.model)
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 

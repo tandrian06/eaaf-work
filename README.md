@@ -2,9 +2,9 @@
 
 ## Home and applications
 
-The Home page (`/`) opens General App, HR App, IT App and Marketing App according
+The Home page (`/`) opens General App, HR App, My Rentals and My Groceries according
 to the signed-in user's access. Application URLs are `/applications/general`,
-`/applications/hr`, `/applications/it` and `/applications/marketing`. Each application
+`/applications/hr`, `/applications/rentals` and `/applications/groceries`. Each application
 includes conversations and private saved history; more capabilities can be added
 to the application later. Settings contains assistant selection and optional search
 choices. The interface does not expose Gateway administration to signed-in users.
@@ -13,6 +13,14 @@ Existing `/chat/...` page links redirect to their application equivalent, preser
 conversation links. General App continues to use the internal `global` department,
 so this rename does not move or reset existing conversations. Existing Core API
 paths and old Work API endpoints remain compatible.
+
+My Rentals and My Groceries currently offer conversations and sample reference
+documents, not completed rental-management or shopping systems. HR supports payroll
+preparation conversations, not validated payroll calculation, payslip issuance or
+leave approval. Price APIs, shared shopping lists and business actions are future
+increments. Legacy `it`/`marketing` database, Core and Cognito identifiers are retained
+to preserve existing keys, access and private history; the new applications use
+those same isolated scopes. New reference corpora replace the old VPN/brand samples.
 
 EAAF Work is the chat and document-search application for EAAF. It serves the Global, HR, IT, and Marketing spaces and connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
 

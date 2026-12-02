@@ -50,7 +50,7 @@ async function initializeControls() {
     if (!response.ok) throw new Error("Could not load models");
     const { models, knowledge, semantic } = await response.json();
     for (const { id, external } of models) {
-      const label = id.includes('claude') ? 'Claude · Haiku' : id.includes('openai') ? 'OpenAI · Mini' : id.includes('mock') ? 'Demo assistant' : id;
+      const label = id.includes('ergo') ? 'Amazon · Ergo' : id.includes('claude') ? 'Claude · Haiku' : id.includes('openai') ? 'OpenAI · Mini' : id.includes('mock') ? 'Demo assistant' : id;
       model.add(new Option(label, id));
     }
     if (!model.options.length) throw new Error("No models available");
@@ -70,19 +70,24 @@ async function initializeControls() {
 }
 initializeControls();
 const slug = spacePath.split('/').at(-1);
-const space = slug === 'general' ? 'global' : slug;
+const space = ({ general: 'global', rentals: 'it', groceries: 'marketing' })[slug] || slug;
 document.documentElement.dataset.application = space;
 const experiences = {
   global: { title: 'General App', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
-  hr: { title: 'HR App', description: 'A little guidance for your working day.', heading: 'How can I help you today?', symbol: 'H', prompts: ['How do I request time off?', 'Where can I find HR guidance?', 'Help me understand a people policy'] },
-  it: { title: 'IT App', description: 'Find your way around tools and support.', heading: 'What do you need help with?', symbol: 'I', prompts: ['How do I connect to the VPN?', 'Help me describe an IT issue', 'Where can I find IT guidance?'] },
-  marketing: { title: 'Marketing App', description: 'Make room for your next good idea.', heading: 'What shall we create today?', symbol: 'M', prompts: ['Where can I find our brand resources?', 'Help me brainstorm campaign ideas', 'Help me prepare a content outline'] },
+  hr: { title: 'HR App', description: 'People, attendance and payroll preparation.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me prepare payroll information for a nanny'] },
+  it: { title: 'My Rentals', description: 'A helping hand with your rental questions.', heading: 'How can I help with your rentals?', symbol: 'R', prompts: ['Help me prepare a rent payment summary', 'What information should I gather for a rent receipt?', 'Help me organize my tenant information'] },
+  marketing: { title: 'My Groceries', description: 'Make everyday shopping a little easier.', heading: 'What do you need for your household?', symbol: 'G', prompts: ['Help me create a shopping list', 'Organize my groceries by category', 'Help me plan a grocery budget'] },
 };
 const experience = experiences[space];
 document.querySelector('#page-title').textContent = experience.title;
 document.querySelector('#app-description').textContent = experience.description;
 document.querySelector('#welcome-title').textContent = experience.heading;
 document.querySelector('#welcome-symbol').textContent = experience.symbol;
+document.querySelector('#welcome-description').textContent = space === 'hr'
+  ? 'Prepare and explore employee information. Payroll calculations and leave submissions are not available yet.'
+  : space === 'it' ? 'Prepare your information and draft questions. Issuing or sending rent receipts is not available yet.'
+  : space === 'marketing' ? 'Plan lists and budgets together. Live retailer prices and comparisons are not connected yet.'
+  : 'Ask a question, explore an idea or make a start on something new.';
 document.title = `${experience.title} · EAAF Work`;
 for (const link of document.querySelectorAll('.department-card')) {
   if (link.dataset.space === space) link.setAttribute('aria-current', 'page');
