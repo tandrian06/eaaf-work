@@ -73,7 +73,7 @@ const slug = spacePath.split('/').at(-1);
 const space = ({ general: 'global', rentals: 'it', groceries: 'marketing' })[slug] || slug;
 document.documentElement.dataset.application = space;
 const experiences = {
-  global: { title: 'General App', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
+  global: { title: 'My assistant', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
   hr: { title: 'HR App', description: 'People, attendance and payroll preparation.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me prepare payroll information for a nanny'] },
   it: { title: 'My Rentals', description: 'A helping hand with your rental questions.', heading: 'How can I help with your rentals?', symbol: 'R', prompts: ['Help me prepare a rent payment summary', 'What information should I gather for a rent receipt?', 'Help me organize my tenant information'] },
   marketing: { title: 'My Groceries', description: 'Make everyday shopping a little easier.', heading: 'What do you need for your household?', symbol: 'G', prompts: ['Help me create a shopping list', 'Organize my groceries by category', 'Help me plan a grocery budget'] },

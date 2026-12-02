@@ -2,7 +2,8 @@
 
 ## Home and applications
 
-The Home page (`/`) opens General App, HR App, My Rentals and My Groceries according
+The Home page (`/`) presents My assistant separately from My applications: HR App,
+My Rentals and My Groceries. Access follows
 to the signed-in user's access. Application URLs are `/applications/general`,
 `/applications/hr`, `/applications/rentals` and `/applications/groceries`. Each application
 includes conversations and private saved history; more capabilities can be added
