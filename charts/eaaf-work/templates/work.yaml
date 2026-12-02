@@ -41,11 +41,26 @@ spec:
           image: {{ include "work.image" .Values.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: [python, -m, uvicorn]
-          args: ["eaaf_work.app:app", --host, "0.0.0.0", --port, "8001", --timeout-graceful-shutdown, "25"]
+          args: ["eaaf_work.app:app", --host, "0.0.0.0", --port, "8001", --timeout-graceful-shutdown, "25"{{ if .Values.auth.enabled }}, --no-access-log{{ end }}]
           ports: [{name: http, containerPort: 8001}]
           env:
             - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
             - {name: EAAF_GATEWAY_URL, value: {{ required "Set gateway.url to the reachable Core API" .Values.gateway.url | quote }}}
+            {{- if .Values.auth.enabled }}
+            - {name: EAAF_AUTH_MODE, value: oidc}
+            - {name: EAAF_OIDC_ISSUER, value: {{ required "Set auth.issuer" .Values.auth.issuer | quote }}}
+            - {name: EAAF_OIDC_CLIENT_ID, value: {{ required "Set auth.clientId" .Values.auth.clientId | quote }}}
+            - {name: EAAF_WORK_PUBLIC_URL, value: {{ required "Set auth.publicUrl" .Values.auth.publicUrl | quote }}}
+            - {name: EAAF_OIDC_LOGOUT_URL, value: {{ .Values.auth.logoutUrl | quote }}}
+            - {name: EAAF_OIDC_GROUPS_CLAIM, value: {{ .Values.auth.groupsClaim | quote }}}
+            {{- range $key := list "EAAF_WORK_DATABASE_URL" "EAAF_GLOBAL_API_KEY" "EAAF_HR_API_KEY" "EAAF_IT_API_KEY" "EAAF_MARKETING_API_KEY" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set auth.secretName" $.Values.auth.secretName | quote }}
+                  key: {{ $key }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.gateway.caSecretName }}
             - {name: EAAF_GATEWAY_CA_FILE, value: /tls/ca.crt}
             {{- end }}
@@ -68,12 +83,19 @@ spec:
             timeoutSeconds: 3
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            {{- if .Values.auth.enabled }}
+            - {name: database-ca, mountPath: /database-ca, readOnly: true}
+            {{- end }}
             {{- if .Values.gateway.caSecretName }}
             - {name: ca, mountPath: /tls, readOnly: true}
             {{- end }}
       volumes:
         - name: tmp
           emptyDir: {sizeLimit: 256Mi}
+        {{- if .Values.auth.enabled }}
+        - name: database-ca
+          secret: {secretName: {{ required "Set auth.databaseCaSecretName" .Values.auth.databaseCaSecretName | quote }}}
+        {{- end }}
         {{- if .Values.gateway.caSecretName }}
         - name: ca
           secret: {secretName: {{ .Values.gateway.caSecretName | quote }}}

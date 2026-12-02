@@ -5,6 +5,11 @@ EAAF Work is the chat and document-search application for EAAF. It serves the Gl
 For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
 Core is deployed separately; the chart references its API and optional private CA.
 
+Optional [user authentication with standard OIDC](docs/user-authentication.md)
+adds server-side sessions and department groups. The AWS deployment uses Cognito;
+the default local demo continues to use application keys. Conversation history
+remains in browser memory in this increment.
+
 ## Run locally
 
 Start EAAF Core with the scoped authorization and embeddings endpoints using its Docker Compose instructions. From this repository in PowerShell with Python 3.14:

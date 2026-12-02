@@ -51,3 +51,18 @@ def test_private_ca_and_tls_ingress_are_explicit():
 @pytest.mark.parametrize("override", ["gateway.url=", "gateway.url=ftp://invalid", "replicaCount=0", "ingress.enabled=true"])
 def test_incomplete_or_invalid_deployment_is_refused(override):
     render(override, success=False)
+
+
+def test_oidc_uses_explicit_existing_secret_and_hides_callback_from_access_logs():
+    resources = render('auth.enabled=true', 'auth.issuer=https://issuer.test', 'auth.clientId=client',
+        'auth.publicUrl=https://work.test', 'auth.secretName=work-runtime', 'auth.databaseCaSecretName=rds-ca')
+    pod = next(item for item in resources if item['kind'] == 'Deployment')['spec']['template']['spec']
+    container = pod['containers'][0]
+    assert '--no-access-log' in container['args']
+    env = {entry['name']: entry for entry in container['env']}
+    assert env['EAAF_AUTH_MODE']['value'] == 'oidc'
+    assert env['EAAF_HR_API_KEY']['valueFrom']['secretKeyRef'] == {'name': 'work-runtime', 'key': 'EAAF_HR_API_KEY'}
+    assert env['EAAF_WORK_DATABASE_URL']['valueFrom']['secretKeyRef']['name'] == 'work-runtime'
+    assert not {'LITELLM_MASTER_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY'} & env.keys()
+    assert any(v.get('secret', {}).get('secretName') == 'rds-ca' for v in pod['volumes'])
+    render('auth.enabled=true', success=False)
