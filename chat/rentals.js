@@ -19,7 +19,7 @@
   rentalTab.addEventListener('click', () => showRentals(true));
   chatTab.addEventListener('click', () => showRentals(false));
   showRentals(!new URLSearchParams(location.search).has('conversation'));
-  let token = '', data, editId = null, busy = false;
+  let token = '', data, editId = null, busy = false, workspaceId = '';
   const query = id => section.querySelector(id);
   const money = cents => (cents / 100).toLocaleString('fr-FR', {style:'currency',currency:'EUR'});
   function note(text, error = false) {
@@ -28,7 +28,7 @@
   }
   async function api(path, method = 'GET', body, pdf = false) {
     const response = await fetch('/api/rentals' + path, {method,cache:'no-store',headers: {
-      'X-CSRF-Token':token, ...(body ? {'Content-Type':'application/json'} : {})}, ...(body ? {body:JSON.stringify(body)} : {})});
+      'X-CSRF-Token':token, ...(workspaceId ? {'X-Rental-Workspace':workspaceId} : {}), ...(body ? {'Content-Type':'application/json'} : {})}, ...(body ? {body:JSON.stringify(body)} : {})});
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(typeof error.detail === 'string' ? error.detail : 'Please check the entered information and try again.');
@@ -38,9 +38,10 @@
   async function action(run) {
     if (busy) return; busy = true;
     const buttons = [...section.querySelectorAll('button')]; const states = buttons.map(x => x.disabled);
+    query('#rental-workspace').disabled = true;
     buttons.forEach(x => x.disabled = true); note('Working…');
     try { await run(); } catch (error) { note(error.message, true); }
-    finally { buttons.forEach((x,i) => x.disabled = states[i]); busy = false; }
+    finally { buttons.forEach((x,i) => x.disabled = states[i]); query('#rental-workspace').disabled = false; busy = false; }
   }
   function element(tag, text, cls) { const e=document.createElement(tag); if(text !== undefined) e.textContent=text; if(cls) e.className=cls; return e; }
   function button(text, fn) { const e=element('button',text);e.type='button';e.addEventListener('click',fn);return e; }
@@ -53,6 +54,19 @@
     query('#rental-editor').hidden=false;form.elements.label.focus();
   }
   async function refresh() {
+    const spaces=await api('/workspaces');
+    if(!spaces.workspaces.some(x=>x.id===workspaceId))workspaceId=spaces.workspaces[0]?.id || '';
+    const selector=query('#rental-workspace');selector.replaceChildren();
+    for(const entry of spaces.workspaces)selector.add(new Option(entry.name+(entry.role==='owner'?' · Owner':''),entry.id));
+    selector.value=workspaceId;
+    const invitations=query('#rental-invitations');invitations.replaceChildren();
+    for(const invitation of spaces.invitations){const row=element('div',undefined,'rental-receipt-row');row.append(element('p','You are invited to '+invitation.name),button('Accept invitation',()=>action(async()=>{const result=await api('/invitations/'+invitation.id+'/accept','POST');workspaceId=result.workspace_id;await refresh();note('Invitation accepted. You are viewing the shared workspace.');})));invitations.append(row);}
+    const sharing=await api('/sharing');query('#rental-workspace-name').textContent=sharing.name;
+    query('#rental-owner-controls').hidden=sharing.role!=='owner';query('#rental-workspace-form').elements.name.value=sharing.name;
+    const members=query('#rental-members');members.replaceChildren();
+    for(const member of sharing.members){const row=element('div',undefined,'rental-receipt-row');row.append(element('p',member.name+' · '+member.role));if(sharing.role==='owner'&&member.role!=='owner')row.append(button('Remove access',()=>{if(confirm('Remove this member’s access to this workspace?'))action(async()=>{await api('/sharing/members/'+member.id,'DELETE');await refresh();note('Access removed.');});}));members.append(row);}
+    const pending=query('#rental-pending-invites');pending.replaceChildren();
+    for(const invitation of sharing.invitations){const row=element('div',undefined,'rental-receipt-row');row.append(element('p',invitation.email+' · Pending'),button('Cancel invitation',()=>action(async()=>{await api('/sharing/invitations/'+invitation.id,'DELETE');await refresh();note('Invitation cancelled.');})));pending.append(row);}
     data=await api('');const f=query('#landlord-form');
     for(const key of ['landlord_name','landlord_address','receipt_template']) f.elements[key].value=data.profile[key];
     query('#landlord-details').open=!data.profile.landlord_name;
@@ -78,14 +92,18 @@
     }
     const history=query('#rental-receipts');history.replaceChildren();
     if(!data.receipts.length)history.append(element('p','Your generated receipts will appear here.','muted'));
-    for(const receipt of data.receipts){const row=element('div',undefined,'rental-receipt-row');const title=element('div');title.append(element('p',receipt.property_name+' · '+receipt.month),element('small',money(receipt.total_cents)+' · Paid '+receipt.paid_on));row.append(title,button('Download PDF',()=>action(async()=>{saveBlob(await api('/receipts/'+receipt.id+'/pdf','GET',null,true),'quittance-'+receipt.month+'.pdf');note('Saved receipt downloaded.');})));history.append(row);}
+    for(const receipt of data.receipts){const row=element('div',undefined,'rental-receipt-row');const title=element('div');title.append(element('p',receipt.property_name+' · '+receipt.month),element('small',money(receipt.total_cents)+' · Paid '+receipt.paid_on+' · Generated by '+receipt.issued_by));row.append(title,button('Download PDF',()=>action(async()=>{saveBlob(await api('/receipts/'+receipt.id+'/pdf','GET',null,true),'quittance-'+receipt.month+'.pdf');note('Saved receipt downloaded.');})));history.append(row);}
   }
   try {
     const html=await fetch('/assets/rentals-panel.html',{cache:'no-store'});if(!html.ok)throw new Error('Rental workspace unavailable');section.innerHTML=await html.text();
     const auth=await fetch('/auth/me',{cache:'no-store'}).then(r=>r.json());
     if(auth.mode!=='oidc'){note('Sign in to manage your private rentals.',true);return;}
     token=auth.csrf_token;
+    workspaceId=auth.user.id;
     if(!auth.departments.includes('it')){note('You do not have access to My Rentals.',true);return;}
+    query('#rental-workspace').addEventListener('change',()=>action(async()=>{workspaceId=query('#rental-workspace').value;editId=null;query('#rental-editor').hidden=true;await refresh();note('Workspace changed.');}));
+    query('#rental-workspace-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{await api('/sharing','PUT',{name:event.target.elements.name.value});await refresh();note('Workspace name saved.');});});
+    query('#rental-invite-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{await api('/sharing/invitations','POST',{email:event.target.elements.email.value});event.target.reset();await refresh();query('#rental-sharing').open=true;note('Invitation created. The recipient can accept it in My Rentals after signing in.');});});
     query('#rental-add').addEventListener('click',()=>openEditor());
     query('#rental-cancel-edit').addEventListener('click',()=>{query('#rental-editor').hidden=true;});
     query('#landlord-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{const f=event.target;await api('/profile','PUT',Object.fromEntries(['landlord_name','landlord_address','receipt_template'].map(k=>[k,f.elements[k].value])));await refresh();note('Landlord and template saved.');});});
@@ -94,6 +112,6 @@
     query('#rental-example-draft').addEventListener('click',()=>action(async()=>{const model=query('#rental-example-model').value;if(!model)throw new Error('No external assistant is available. You can edit the standard wording instead.');const result=await api('/template/draft','POST',{model});query('#landlord-form').elements.receipt_template.value=result.template;query('#landlord-form details').open=true;note('Draft prepared. Review every line, remove old personal details, then save the template.');}));
     await refresh();
     const options=await fetch('/applications/rentals/options',{cache:'no-store'}).then(r=>r.json());for(const item of options.models||[])if(item.external)query('#rental-example-model').add(new Option(item.id.includes('openai')?'OpenAI · Mini':item.id.includes('claude')?'Claude · Haiku':item.id,item.id));
-    note('Your rental information is private to your account.');
+    note('Only members of this workspace can access these rental details.');
   } catch(error) { if(query('#rental-error'))note(error.message,true);else section.textContent='Rental workspace unavailable. Please reload the page.'; }
 })();

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from .identity import NO_STORE
-from .rentals import FIELDS, LandlordInput, RentalInput, ReceiptInput, extract_example, today, validate_template
+from .rentals import FIELDS, LandlordInput, RentalInput, ReceiptInput, RentalActor, extract_example, today, validate_template
 from .conversations import ConversationError
 
 
@@ -24,6 +24,16 @@ class DraftInput(BaseModel):
     model: str = Field(min_length=1, max_length=150)
 
 
+class WorkspaceName(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=100)
+
+
+class InvitationInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    email: str = Field(min_length=3, max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+
+
 def install(app, identity, rentals, call_gateway):
     def owner(request):
         if not identity:
@@ -31,7 +41,56 @@ def install(app, identity, rentals, call_gateway):
         identity.authorize_department(request, 'it')
         if rentals is None:
             raise HTTPException(503, 'Rental storage is unavailable')
-        return request.state.work_session['profile']['id']
+        selected = request.headers.get('X-Rental-Workspace')
+        try:
+            workspace_id = str(UUID(selected)) if selected else None
+        except ValueError:
+            raise HTTPException(422, 'Invalid rental workspace') from None
+        return RentalActor(request.state.work_session['profile']['id'], workspace_id)
+
+    def verified_email(request):
+        profile = request.state.work_session['profile']
+        email = profile.get('email')
+        return email.strip().lower() if profile.get('email_verified') is True and isinstance(email,str) else None
+
+    @app.get('/api/rentals/workspaces')
+    async def workspaces(request: Request):
+        user = owner(request)
+        return JSONResponse(await run_in_threadpool(rentals.workspaces, user, verified_email(request)), headers=NO_STORE)
+
+    @app.get('/api/rentals/sharing')
+    async def sharing(request: Request):
+        user = owner(request)
+        return JSONResponse(await run_in_threadpool(rentals.sharing, user), headers=NO_STORE)
+
+    @app.put('/api/rentals/sharing')
+    async def rename_workspace(body: WorkspaceName, request: Request):
+        user = owner(request)
+        await run_in_threadpool(rentals.rename, user, body.name)
+        return Response(status_code=204, headers=NO_STORE)
+
+    @app.post('/api/rentals/sharing/invitations')
+    async def invite(body: InvitationInput, request: Request):
+        user = owner(request)
+        result = await run_in_threadpool(rentals.invite, user, body.email.lower())
+        return JSONResponse(result, status_code=201, headers=NO_STORE)
+
+    @app.post('/api/rentals/invitations/{invitation_id}/accept')
+    async def accept(invitation_id: UUID, request: Request):
+        user = owner(request)
+        return JSONResponse(await run_in_threadpool(rentals.accept, user, invitation_id, verified_email(request)), headers=NO_STORE)
+
+    @app.delete('/api/rentals/sharing/members/{member_id}')
+    async def remove(member_id: UUID, request: Request):
+        user = owner(request)
+        await run_in_threadpool(rentals.remove_member, user, member_id)
+        return Response(status_code=204, headers=NO_STORE)
+
+    @app.delete('/api/rentals/sharing/invitations/{invitation_id}')
+    async def cancel(invitation_id: UUID, request: Request):
+        user = owner(request)
+        await run_in_threadpool(rentals.cancel_invite, user, invitation_id)
+        return Response(status_code=204, headers=NO_STORE)
 
     @app.get('/api/rentals')
     async def workspace(request: Request):
