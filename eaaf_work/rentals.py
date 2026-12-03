@@ -391,12 +391,19 @@ class Rentals:
             self.owned_property(db, user, identifier)
             db.execute('UPDATE work_rental_properties SET active=false WHERE id=%s AND user_id=%s', (identifier, user))
 
-    def snapshot(self, user, identifier, value, persist=False):
+    def snapshot(self, user, identifier, value, persist=False, *, income_id=None,income_revision=None):
         start, end = value.validate_payment()
         actor = self.actor(user)
         with self.sessions.connect() as db:
             user = self.scope(db, actor)
-            property_row = self.owned_property(db, user, identifier)
+            property_row = self.owned_property(db, user, identifier,active=income_id is None)
+            source_payment=None
+            if income_id is not None:
+                source_payment=db.execute('''SELECT * FROM work_rental_income
+                    WHERE id=%s AND user_id=%s AND property_id=%s AND active FOR UPDATE''',(income_id,user,identifier)).fetchone()
+                if not source_payment:raise ConversationError(404,'Recorded payment not found')
+                if source_payment['revision']!=income_revision or source_payment['month']!=value.month or source_payment['paid_on']!=value.paid_on:
+                    raise ConversationError(409,'This payment changed. Reload it and review the current details before generating a receipt')
             profile = db.execute('SELECT * FROM work_rental_profiles WHERE user_id=%s FOR SHARE', (user,)).fetchone()
             if not profile:
                 raise ConversationError(409, 'Save the landlord details first')
@@ -405,8 +412,14 @@ class Rentals:
             if previous and persist:
                 if previous['paid_on'] != value.paid_on:
                     raise ConversationError(409, 'A receipt already exists for this month with another payment date. Download the original from history')
+                if source_payment and str(source_payment['receipt_id'])!=str(previous['id']):
+                    raise ConversationError(409,'An existing receipt is not linked to this payment. Reconcile the register first')
                 return dict(id=str(previous['id']), existing=True)
             details = property_row['data']
+            if source_payment:
+                details=dict(details,rent_cents=source_payment['rent_cents'],charges_cents=source_payment['charges_cents'],
+                    tenant_name=source_payment['data']['tenant_name'],label=source_payment['data']['property_name'],
+                    address=source_payment['data'].get('rental_address') or details['address'])
             ledger_payment = None
             if persist:
                 ledger_payment = db.execute('''SELECT * FROM work_rental_income WHERE user_id=%s AND property_id=%s AND month=%s AND active FOR UPDATE''',

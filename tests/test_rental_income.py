@@ -2,6 +2,8 @@
 import csv
 import os
 from io import StringIO
+from io import BytesIO
+from pypdf import PdfReader
 
 from test_rentals import rental_browser,HEADERS,PROFILE,PROPERTY,setup_rental
 from eaaf_work.sessions import PostgresSessions
@@ -96,3 +98,38 @@ def test_known_legacy_receipt_conflict_blocks_export_until_reconciled(rental_bro
         db.execute('UPDATE work_rental_income SET receipt_id=NULL,rent_cents=90000 WHERE property_id=%s',(prop,))
     assert client.get('/api/rentals/income?year=2024').json()['unlinked_receipts']==1
     assert client.get('/api/rentals/income.csv?year=2024').status_code==409
+
+
+def test_generate_from_payment_uses_recorded_facts_not_current_rental(rental_browser):
+    client,sign_in,_=rental_browser
+    prop=setup_rental(client)
+    entry=client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=payment()).json()
+    old_total=client.get('/api/rentals/income?year=2025').json()['totals']
+    assert client.put('/api/rentals/properties/'+prop,headers=HEADERS,json=dict(PROPERTY,
+        tenant_name='Different current tenant',address='Changed address',rent_cents=150000)).status_code==200
+    url='/api/rentals/income/'+entry['id']+'/receipt'
+    assert client.post(url,headers=HEADERS,json={'revision':0,'payment_confirmed':False}).status_code==422
+    assert client.post(url,headers=HEADERS,json={'revision':99,'payment_confirmed':True}).status_code==409
+    result=client.post(url,headers=HEADERS,json={'revision':0,'payment_confirmed':True})
+    assert result.status_code==201
+    pdf=client.get('/api/rentals/receipts/'+result.json()['id']+'/pdf')
+    text='\n'.join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
+    assert '995,00 EUR' in text and '1 080,00 EUR' in text
+    assert PROPERTY['tenant_name'] in text and PROPERTY['address'] in text
+    assert 'Different current tenant' not in text and 'Changed address' not in text
+    retry=client.post(url,headers=HEADERS,json={'revision':0,'payment_confirmed':True})
+    assert retry.status_code==200 and retry.json()['id']==result.json()['id']
+    assert client.get('/api/rentals/income?year=2025').json()['totals']==old_total
+    sign_in()
+    assert client.post(url,headers=HEADERS,json={'revision':0,'payment_confirmed':True}).status_code==404
+
+
+def test_voided_payment_cannot_generate_and_archived_rental_can(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client)
+    entry=client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=payment()).json()
+    assert client.post('/api/rentals/income/'+entry['id']+'/void',headers=HEADERS,json={'revision':0,'reason':'Incorrect entry'}).status_code==204
+    assert client.post('/api/rentals/income/'+entry['id']+'/receipt',headers=HEADERS,json={'revision':1,'payment_confirmed':True}).status_code==404
+    entry=client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=payment()).json()
+    assert client.delete('/api/rentals/properties/'+prop,headers=HEADERS).status_code==204
+    assert client.post('/api/rentals/income/'+entry['id']+'/receipt',headers=HEADERS,json={'revision':0,'payment_confirmed':True}).status_code==201

@@ -29,6 +29,18 @@ entry when dates and amounts match. A mismatch is refused instead of rewriting
 cash facts. An unlinked legacy receipt is flagged for reconciliation and never
 silently treated as covered by a conflicting manual entry.
 
+In **Payments received in this year**, choose **Generate receipt** on a payment
+without a document. Review its prefilled confirmation: no period, date or amount
+needs to be typed again. This action uses the recorded payment's amounts and
+saved tenant/property details, even after the current rental changes. New payment
+records also save the rental address; older records without that field use the
+stored rental address, as noted in the confirmation. Landlord details and wording
+come from the current workspace template. Archived rentals can still issue a
+receipt from their recorded payment. Once linked, the button becomes **Download
+receipt**. Repeated/concurrent generation returns the same saved document and
+does not change gross-income totals. A changed or removed payment is rejected
+until the user reloads and reviews the current details.
+
 Manual entries can be corrected with a reason and current revision, or removed
 from totals with a retained audit entry. Receipt-backed entries are locked: this
 feature does not alter an issued PDF or implement financial-document cancellation.
