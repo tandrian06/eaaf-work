@@ -22,6 +22,9 @@ def test_chat_pages_and_assets():
         assert "connect-src 'self'" in page.headers["content-security-policy"]
         assert client.get("/chat-assets/chat.css").status_code == 200
         assert client.get('/assets/home.js').status_code == 200
+        assert client.get('/applications/it', follow_redirects=False).headers['location'] == '/applications/rentals'
+        assert client.get('/applications/marketing', follow_redirects=False).headers['location'] == '/applications/groceries'
+        assert 'My Rentals' in home.text and 'My Groceries' in home.text
 
 
 def test_gateway_denial_stops_before_document_retrieval(monkeypatch):
@@ -68,7 +71,7 @@ def test_keyword_and_semantic_search_keep_department_scope():
         instructions = payload["messages"][0]["content"]
         assert "latest user message" in instructions
         assert "For a French question, answer in French" in instructions
-        assert "five working days" in instructions
+        assert "review by the employer" in instructions
         assert "VPN" not in payload["messages"][0]["content"]
         return httpx.Response(200, json={"object": "chat.completion"})
 

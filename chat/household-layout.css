@@ -1,0 +1,8 @@
+.assistant-entry { display:flex; align-items:center; gap:20px; margin:0 0 42px; padding:24px 28px; }
+.assistant-entry .app-symbol { width:52px; height:54px; font-size:25px; border-radius:17px; }
+.assistant-entry h2 { font-size:21px; font-weight:550; margin:0 0 4px; color:var(--app-accent); }
+.assistant-entry p { font-size:13px; color:#687480; margin:0; }
+.assistant-arrow { margin-left:auto; color:var(--app-accent); font-size:23px; }
+.home-apps { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@media(max-width:850px) { .home-apps { grid-template-columns:1fr; } }
+@media(max-width:700px) { .assistant-entry { padding:18px; gap:12px; margin-bottom:30px; } .assistant-entry h2 { font-size:19px; } }
