@@ -22,7 +22,10 @@ wording; every generated receipt is saved in its workspace. Household or team
 members can share a workspace through accepted invitations, while keeping their
 own sign-in accounts and private conversations. Existing rental records are
 preserved and remain personal until the owner shares access. See the
-[rental receipt guide](docs/rental-receipts.md). My Groceries currently offers
+[rental receipt guide](docs/rental-receipts.md).
+[The rental dashboard and gross-income guide](docs/rental-income.md) explains the
+annual recorded-payment summary, historical entry and CSV export for preparation
+without calculating taxes. My Groceries currently offers
 conversations and sample reference documents. HR supports payroll
 preparation conversations, not validated payroll calculation, payslip issuance or
 leave approval. Price APIs, shared shopping lists and business actions are future
@@ -74,7 +77,7 @@ flowchart LR
     Browser["Browser"] --> Portal
     subgraph Work["AI for Work"]
         Portal["Applications and conversations"] --> RAG["Department RAG"]
-        Portal --> Rentals["My Rentals · records and PDF receipts"]
+        Portal --> Rentals["My Rentals · receipts and gross income"]
         Rentals --> PrivateDB["Member-scoped rental workspaces · PostgreSQL"]
     end
     subgraph Core["EAAF Core"]
