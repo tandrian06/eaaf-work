@@ -1,0 +1,84 @@
+"""Gross-income facts: actual receipt dates, source deduplication and workspace access."""
+import csv
+from io import StringIO
+
+from test_rentals import rental_browser,HEADERS,PROFILE,PROPERTY,setup_rental
+
+
+def payment(month='2024-12',paid_on='2025-01-03',**kwargs):
+    return dict(month=month,paid_on=paid_on,rent_cents=99500,charges_cents=8500,payment_confirmed=True,**kwargs)
+
+
+def test_income_uses_actual_receipt_year_and_counts_rent_plus_charges(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client)
+    body=payment()
+    response=client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=body)
+    assert response.status_code==200
+    identifier=response.json()['id']
+    assert client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=body).json()['id']==identifier
+    assert client.get('/api/rentals/income?year=2024').json()['totals']['gross_cents']==0
+    summary=client.get('/api/rentals/income?year=2025').json()
+    assert summary['totals']==dict(rent_cents=99500,charges_cents=8500,gross_cents=108000)
+    assert summary['manual']==1 and summary['receipt_backed']==0
+    assert summary['months'][0]['gross_cents']==108000
+    assert summary['not_a_tax_calculation'] is True
+    # Generating the matching document attaches evidence; it does not add income.
+    receipt=client.post('/api/rentals/properties/'+prop+'/receipts',headers=HEADERS,
+                        json={k:body[k] for k in ('month','paid_on','payment_confirmed')})
+    assert receipt.status_code==201
+    updated=client.get('/api/rentals/income?year=2025').json()
+    assert updated['totals']==summary['totals'] and len(updated['entries'])==1
+    assert updated['entries'][0]['id']==identifier and updated['entries'][0]['receipt_id']==receipt.json()['id']
+    assert updated['manual']==0 and updated['receipt_backed']==1
+    bad=dict(body,rent_cents=100000,revision=0,reason='Correction')
+    assert client.put('/api/rentals/properties/'+prop+'/income/'+identifier,headers=HEADERS,json=bad).status_code==409
+
+
+def test_preview_is_not_income_but_issued_receipt_is_included(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client)
+    value=dict(month='2024-01',paid_on='2024-01-05',payment_confirmed=True)
+    assert client.post('/api/rentals/properties/'+prop+'/preview',headers=HEADERS,json=value).status_code==200
+    assert client.get('/api/rentals/income?year=2024').json()['entries']==[]
+    assert client.post('/api/rentals/properties/'+prop+'/receipts',headers=HEADERS,json=value).status_code==201
+    summary=client.get('/api/rentals/income?year=2024').json()
+    assert summary['totals']['gross_cents']==108000 and summary['receipt_backed']==1
+    assert client.delete('/api/rentals/properties/'+prop,headers=HEADERS).status_code==204
+    assert client.get('/api/rentals/income?year=2024').json()['totals']==summary['totals']
+
+
+def test_corrections_require_current_revision_and_do_not_rewrite_receipts(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client);url='/api/rentals/properties/'+prop+'/income'
+    entry=client.post(url,headers=HEADERS,json=payment()).json();identifier=entry['id']
+    changed=dict(payment(paid_on='2024-12-30'),rent_cents=90000,revision=0,reason='Corrected bank statement date and amount')
+    assert client.put(url+'/'+identifier,headers=HEADERS,json=changed).status_code==200
+    assert client.get('/api/rentals/income?year=2025').json()['entries']==[]
+    assert client.get('/api/rentals/income?year=2024').json()['totals']['gross_cents']==98500
+    assert client.put(url+'/'+identifier,headers=HEADERS,json=changed).status_code==409
+    # Current property amounts/date disagree with the recorded facts: refuse issuance.
+    assert client.post('/api/rentals/properties/'+prop+'/receipts',headers=HEADERS,
+                       json=dict(month='2024-12',paid_on='2024-12-30',payment_confirmed=True)).status_code==409
+    assert client.post('/api/rentals/income/'+identifier+'/void',headers=HEADERS,json=dict(revision=1,reason='Entry was duplicated outside this app')).status_code==204
+    assert client.get('/api/rentals/income?year=2024').json()['totals']['gross_cents']==0
+
+
+def test_export_and_summary_obey_membership_and_do_not_assume_tax_choices(rental_browser):
+    client,sign_in,_=rental_browser
+    owner=client.synthetic_owner_id
+    prop=setup_rental(client)
+    assert client.put('/api/rentals/properties/'+prop,headers=HEADERS,
+        json=dict(PROPERTY,label='=DANGEROUS()',country_code='FR',rental_type='furnished',tax_regime='micro_bic')).status_code==200
+    assert client.post('/api/rentals/properties/'+prop+'/income',headers=HEADERS,json=payment()).status_code==200
+    result=client.get('/api/rentals/income?year=2025')
+    assert result.json()['properties'][0]['rental_type']=='furnished'
+    csv_response=client.get('/api/rentals/income.csv?year=2025')
+    assert csv_response.status_code==200 and 'no-store' in csv_response.headers['cache-control']
+    rows=list(csv.reader(StringIO(csv_response.text.lstrip('\ufeff')),delimiter=';'))
+    assert rows[1][1]=="'=DANGEROUS()" and rows[1][6]=='1080,00'
+    sign_in()
+    assert client.get('/api/rentals/income?year=2025').json()['entries']==[]
+    assert client.get('/api/rentals/income?year=2025',headers={'X-Rental-Workspace':owner}).status_code==404
+    assert client.get('/api/rentals/income.csv?year=2025',headers={'X-Rental-Workspace':owner}).status_code==404
+    assert client.get('/api/rentals/income?year=1800').status_code==422

@@ -6,6 +6,7 @@ from io import BytesIO
 from pathlib import Path
 import re
 from string import Formatter
+from typing import Literal
 import time
 from uuid import uuid4
 from xml.sax.saxutils import escape
@@ -64,6 +65,9 @@ class RentalInput(BaseModel):
     tenant_name: str = Field(min_length=1, max_length=250)
     rent_cents: int = Field(strict=True, gt=0, le=100000000)
     charges_cents: int = Field(strict=True, ge=0, le=100000000)
+    country_code: str = Field(default='', pattern=r'^(?:[A-Z]{2})?$')
+    rental_type: Literal['unspecified','furnished','unfurnished'] = 'unspecified'
+    tax_regime: Literal['unspecified','micro_bic','actual_costs','micro_foncier','other'] = 'unspecified'
 
 
 class LandlordInput(BaseModel):
@@ -208,6 +212,8 @@ class Rentals:
                 INSERT INTO work_rental_workspaces SELECT id,'My rentals',EXTRACT(EPOCH FROM NOW())::bigint FROM work_users ON CONFLICT DO NOTHING;
                 INSERT INTO work_rental_members SELECT id,id,created_at FROM work_rental_workspaces ON CONFLICT DO NOTHING;
             ''')
+            from .rental_income import initialize
+            initialize(db)
 
     @staticmethod
     def actor(user):
@@ -401,6 +407,12 @@ class Rentals:
                     raise ConversationError(409, 'A receipt already exists for this month with another payment date. Download the original from history')
                 return dict(id=str(previous['id']), existing=True)
             details = property_row['data']
+            ledger_payment = None
+            if persist:
+                ledger_payment = db.execute('''SELECT * FROM work_rental_income WHERE user_id=%s AND property_id=%s AND month=%s AND active FOR UPDATE''',
+                                            (user,identifier,value.month)).fetchone()
+                if ledger_payment and (ledger_payment['paid_on']!=value.paid_on or ledger_payment['rent_cents']!=details['rent_cents'] or ledger_payment['charges_cents']!=details['charges_cents']):
+                    raise ConversationError(409, 'A payment with different dates or amounts is already recorded for this rental month. Review it in the income register before issuing a receipt')
             issuer_name = db.execute('SELECT display_name FROM work_users WHERE id=%s', (actor.user_id,)).fetchone()['display_name']
             receipt_id = str(uuid4())
             snapshot = dict(landlord_name=profile['landlord_name'], landlord_address=profile['landlord_address'],
@@ -418,6 +430,11 @@ class Rentals:
             db.execute('''INSERT INTO work_rental_receipts (id,user_id,property_id,month,paid_on,snapshot,pdf,created_at,issued_by)
                 VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
                        (receipt_id, user, identifier, value.month, value.paid_on, Jsonb(snapshot), pdf, int(time.time()*1000), actor.user_id))
+            if ledger_payment:
+                db.execute('UPDATE work_rental_income SET receipt_id=%s WHERE id=%s', (receipt_id,ledger_payment['id']))
+            else:
+                from .rental_income import sync_receipts
+                sync_receipts(db,user)
             return dict(id=receipt_id, existing=False)
 
     def receipts(self, user):

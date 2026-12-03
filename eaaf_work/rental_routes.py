@@ -3,7 +3,7 @@ import base64
 import json
 from uuid import UUID
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Request, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from .identity import NO_STORE
 from .rentals import FIELDS, LandlordInput, RentalInput, ReceiptInput, RentalActor, extract_example, today, validate_template
 from .conversations import ConversationError
+from .rental_income import Income, IncomeInput, CorrectionInput, VoidInput, csv_export
 
 
 class ExampleInput(BaseModel):
@@ -35,6 +36,7 @@ class InvitationInput(BaseModel):
 
 
 def install(app, identity, rentals, call_gateway):
+    income=Income(rentals) if rentals else None
     def owner(request):
         if not identity:
             raise HTTPException(404, 'Rental management requires user sign-in')
@@ -52,6 +54,34 @@ def install(app, identity, rentals, call_gateway):
         profile = request.state.work_session['profile']
         email = profile.get('email')
         return email.strip().lower() if profile.get('email_verified') is True and isinstance(email,str) else None
+
+    @app.get('/api/rentals/income')
+    async def annual_income(request: Request,year: int = Query(default=today().year,ge=2000,le=2100)):
+        actor=owner(request)
+        return JSONResponse(await run_in_threadpool(income.annual,actor,year),headers=NO_STORE)
+
+    @app.get('/api/rentals/income.csv')
+    async def annual_export(request: Request,year: int = Query(default=today().year,ge=2000,le=2100)):
+        actor=owner(request)
+        summary=await run_in_threadpool(income.annual,actor,year)
+        return Response(csv_export(summary),media_type='text/csv; charset=utf-8',headers={**NO_STORE,
+                        'Content-Disposition':f'attachment; filename="rental-income-{year}.csv"'})
+
+    @app.post('/api/rentals/properties/{property_id}/income')
+    async def record_income(property_id: UUID,body: IncomeInput,request: Request):
+        actor=owner(request)
+        return JSONResponse(await run_in_threadpool(income.save,actor,property_id,body),headers=NO_STORE)
+
+    @app.put('/api/rentals/properties/{property_id}/income/{payment_id}')
+    async def correct_income(property_id: UUID,payment_id: UUID,body: CorrectionInput,request: Request):
+        actor=owner(request)
+        return JSONResponse(await run_in_threadpool(income.save,actor,property_id,body,payment_id),headers=NO_STORE)
+
+    @app.post('/api/rentals/income/{payment_id}/void')
+    async def void_income(payment_id: UUID,body: VoidInput,request: Request):
+        actor=owner(request)
+        await run_in_threadpool(income.void,actor,payment_id,body)
+        return Response(status_code=204,headers=NO_STORE)
 
     @app.get('/api/rentals/workspaces')
     async def workspaces(request: Request):
