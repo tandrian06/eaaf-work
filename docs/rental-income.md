@@ -5,6 +5,15 @@ by calendar year received, month and rental. **Tax preparation** is a linked vie
 of the same register, workspace permissions and CSV export. It does not calculate
 tax, deductions, allowances or amounts to enter in a particular return box.
 
+The Dashboard chart has **Group payments by → Month received / Rental month**.
+Both views use payments received in the selected calendar year: switching changes
+the chart grouping, not the annual totals, register or CSV. Rent for October paid
+in November appears under November in the first view and October in the second.
+Rental periods from another year are shown as additional labelled buckets rather
+than silently dropping their amounts. The year selector remains **Year received**.
+Tax preparation always groups by the actual month received, independently of the
+Dashboard preference. A note immediately above the chart explains the active basis.
+
 Set each rental's country (two-letter code), furnished/unfurnished type and
 optional tax-regime classification in **Rentals & receipts → Edit details**.
 Nothing is inferred for existing properties or other users. For French furnished

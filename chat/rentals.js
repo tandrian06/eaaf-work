@@ -24,13 +24,14 @@
       section.querySelector('#rental-finance').hidden=!['dashboard','tax'].includes(view);
       section.querySelector('#income-tax-notes').hidden=view!=='tax';
       section.querySelector('#rental-add').hidden=view!=='records';
+      renderIncomeChart();
     }
   }
   rentalTab.addEventListener('click', () => showView('records'));
   chatTab.addEventListener('click', () => showView('conversation'));
   dashboardTab.addEventListener('click',()=>showView('dashboard'));taxTab.addEventListener('click',()=>showView('tax'));
   showView(activeView);
-  let token = '', data, editId = null, busy = false, workspaceId = '', financeYear=null,paymentEdit=null;
+  let token = '', data, editId = null, busy = false, workspaceId = '', financeYear=null,paymentEdit=null,currentIncomeSummary=null,chartGrouping='received';
   const query = id => section.querySelector(id);
   const money = cents => (cents / 100).toLocaleString('fr-FR', {style:'currency',currency:'EUR'});
   function note(text, error = false) {
@@ -51,9 +52,10 @@
     const buttons = [...section.querySelectorAll('button')]; const states = buttons.map(x => x.disabled);
     query('#rental-workspace').disabled = true;
     query('#income-year').disabled = true;
+    query('#income-month-basis').disabled = true;
     buttons.forEach(x => x.disabled = true); note('Working…');
     try { await run(); } catch (error) { note(error.message, true); }
-    finally { buttons.forEach((x,i) => x.disabled = states[i]); query('#rental-workspace').disabled = false;query('#income-year').disabled=false; busy = false; }
+    finally { buttons.forEach((x,i) => x.disabled = states[i]); query('#rental-workspace').disabled = false;query('#income-year').disabled=false; busy = false;renderIncomeChart(); }
   }
   function element(tag, text, cls) { const e=document.createElement(tag); if(text !== undefined) e.textContent=text; if(cls) e.className=cls; return e; }
   function button(text, fn) { const e=element('button',text);e.type='button';e.addEventListener('click',fn);return e; }
@@ -82,18 +84,34 @@
     query('#income-correction-label').hidden=!entry;query('#income-editor-title').textContent=entry?'Correct recorded payment':'Record a monthly payment';
     query('#income-editor').hidden=false;form.scrollIntoView({block:'center',behavior:'smooth'});
   }
+  function renderIncomeChart() {
+    if(!currentIncomeSummary)return;
+    const selector=query('#income-month-basis');const supportsRental=Array.isArray(currentIncomeSummary.rental_months);
+    const grouping=activeView==='tax'||!supportsRental?'received':chartGrouping;
+    selector.options[1].disabled=!supportsRental;
+    selector.value=grouping;selector.disabled=activeView==='tax'||busy;
+    const chartYear=currentIncomeSummary.year;
+    const rental=grouping==='rental';
+    query('#income-chart-title').textContent=rental?'Gross by rental month':'Gross by month received';
+    query('#income-chart-note').textContent=rental
+      ? 'Payments received in '+chartYear+', grouped by the rental period they cover. Periods outside '+chartYear+' are included when applicable. Annual totals and exports still use the date received.'
+      : (activeView==='tax'?'Tax preparation always uses the actual date received. ':'')+'Payments received in '+chartYear+', grouped by the month money was received, even when the rent relates to another month.';
+    const months=rental?currentIncomeSummary.rental_months:currentIncomeSummary.months;
+    const chart=query('#income-chart');chart.replaceChildren();const max=Math.max(1,...months.map(x=>x.gross_cents));
+    for(const month of months){const row=element('div',undefined,'income-month');const meter=element('meter');meter.min=0;meter.max=max;meter.value=month.gross_cents;meter.setAttribute('aria-label',month.month+': '+money(month.gross_cents));row.append(element('span',month.month),meter,element('span',money(month.gross_cents)));chart.append(row);}
+  }
   async function refreshIncome() {
     if(financeYear===null)financeYear=Number(data.today.slice(0,4));
     query('#income-year').value=financeYear;
     const summary=await api('/income?year='+financeYear);
+    currentIncomeSummary=summary;
     const totals=query('#income-totals');totals.replaceChildren();
     for(const [label,value] of [['Rent received',money(summary.totals.rent_cents)],['Charges received',money(summary.totals.charges_cents)],['Gross received',money(summary.totals.gross_cents)],['Recorded payments',String(summary.entries.length)]]){
       const card=element('div',undefined,'rental-card');card.append(element('p',label,'muted'),element('h3',value));totals.append(card);
     }
     const warning=query('#income-warning');warning.hidden=!summary.unlinked_receipts;
     warning.textContent=summary.unlinked_receipts+' receipt(s) could not be matched to the register. Reconcile them before using this total.';
-    const chart=query('#income-chart');chart.replaceChildren();const max=Math.max(1,...summary.months.map(x=>x.gross_cents));
-    for(const month of summary.months){const row=element('div',undefined,'income-month');const meter=element('meter');meter.min=0;meter.max=max;meter.value=month.gross_cents;meter.setAttribute('aria-label',month.month+': '+money(month.gross_cents));row.append(element('span',month.month),meter,element('span',money(month.gross_cents)));chart.append(row);}
+    renderIncomeChart();
     const table=element('table',undefined,'income-table');const head=element('thead');const header=element('tr');for(const label of ['Rental','Country','Type / regime','Rent','Charges','Gross']){const th=element('th',label);th.scope='col';header.append(th);}head.append(header);table.append(head);const body=element('tbody');
     for(const property of summary.properties){if(!property.active&&!property.payments)continue;const row=element('tr');for(const text of [property.label,property.country_code || 'Not specified',property.rental_type+' / '+property.tax_regime,money(property.rent_cents),money(property.charges_cents),money(property.gross_cents)])row.append(element('td',text));body.append(row);}table.append(body);query('#income-by-property').replaceChildren(table);
     const micro=summary.properties.filter(x=>x.country_code==='FR'&&x.rental_type==='furnished'&&x.tax_regime==='micro_bic');
@@ -161,6 +179,7 @@
     if(!auth.departments.includes('it')){note('You do not have access to My Rentals.',true);return;}
     query('#rental-workspace').addEventListener('change',()=>action(async()=>{workspaceId=query('#rental-workspace').value;editId=null;paymentEdit=null;query('#rental-editor').hidden=true;query('#income-editor').hidden=true;await refresh();note('Workspace changed.');}));
     query('#income-year').addEventListener('change',()=>{if(query('#income-year').reportValidity())action(async()=>{financeYear=Number(query('#income-year').value);await refreshIncome();note('Annual summary updated.');});});
+    query('#income-month-basis').addEventListener('change',()=>{chartGrouping=query('#income-month-basis').value;renderIncomeChart();});
     query('#income-add').addEventListener('click',()=>openIncome());query('#income-cancel').addEventListener('click',()=>{query('#income-editor').hidden=true;paymentEdit=null;});
     query('#income-export').addEventListener('click',()=>action(async()=>{saveBlob(await api('/income.csv?year='+financeYear,'GET',null,true),'rental-income-'+financeYear+'.csv');note('Recorded income exported. Reconcile it before preparing your return.');}));
     query('#income-form').elements.property_id.addEventListener('change',()=>{const form=query('#income-form');const property=data.properties.find(x=>x.id===form.elements.property_id.value);if(property){form.elements.rent.value=(property.rent_cents/100).toFixed(2);form.elements.charges.value=(property.charges_cents/100).toFixed(2);}});

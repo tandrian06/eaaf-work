@@ -160,7 +160,11 @@ class Income:
                     payments=len(selected),rent_cents=sum(x['rent_cents'] for x in selected),charges_cents=sum(x['charges_cents'] for x in selected),
                     gross_cents=sum(x['total_cents'] for x in selected)))
             months=[dict(month=f'{year}-{month:02d}',gross_cents=sum(x['total_cents'] for x in entries if x['paid_on'].startswith(f'{year}-{month:02d}'))) for month in range(1,13)]
-            return dict(year=year,currency='EUR',basis='recorded_payment_date',totals=totals,properties=groups,months=months,entries=entries,
+            # Keep the selected cash-year scope, including rental periods outside that year.
+            periods={f'{year}-{month:02d}':0 for month in range(1,13)}
+            for entry in entries:periods[entry['month']]=periods.get(entry['month'],0)+entry['total_cents']
+            rental_months=[dict(month=month,gross_cents=amount) for month,amount in sorted(periods.items())]
+            return dict(year=year,currency='EUR',basis='recorded_payment_date',totals=totals,properties=groups,months=months,rental_months=rental_months,entries=entries,
                 receipt_backed=sum(bool(x['receipt_id']) for x in entries),manual=sum(not x['receipt_id'] for x in entries),
                 unlinked_receipts=unlinked,not_a_tax_calculation=True)
 
