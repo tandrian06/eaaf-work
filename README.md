@@ -18,7 +18,10 @@ paths and old Work API endpoints remain compatible.
 My Rentals now includes private rental records and monthly PDF rent receipts:
 save the landlord, apartments, tenants and amounts once, then confirm full payment
 and enter its actual date each month. An optional example helps draft reusable
-wording; every generated receipt is saved privately. See the
+wording; every generated receipt is saved in its workspace. Household or team
+members can share a workspace through accepted invitations, while keeping their
+own sign-in accounts and private conversations. Existing rental records are
+preserved and remain personal until the owner shares access. See the
 [rental receipt guide](docs/rental-receipts.md). My Groceries currently offers
 conversations and sample reference documents. HR supports payroll
 preparation conversations, not validated payroll calculation, payslip issuance or
@@ -72,7 +75,7 @@ flowchart LR
     subgraph Work["AI for Work"]
         Portal["Applications and conversations"] --> RAG["Department RAG"]
         Portal --> Rentals["My Rentals · records and PDF receipts"]
-        Rentals --> PrivateDB["Private user-owned PostgreSQL data"]
+        Rentals --> PrivateDB["Member-scoped rental workspaces · PostgreSQL"]
     end
     subgraph Core["EAAF Core"]
         Gateway["Gateway · authentication and policies"] --> Router["LiteLLM Proxy"]

@@ -28,15 +28,54 @@ requires the tenant's express agreement. See
 [Service-Public](https://www.service-public.gouv.fr/particuliers/vosdroits/F1214)
 and [Article 21](https://www.legifrance.gouv.fr/loda/article_lc/LEGIARTI000028806698).
 
+## A shared workspace for a household or team
+
+Each account starts with a personal **My rentals** workspace. Existing landlords,
+properties and receipts stay in that workspace with their original IDs and PDFs.
+Nothing is moved or shared automatically. Select **Members & sharing** to rename
+your workspace (for example **Our rentals**) and invite a household or team member.
+
+The owner enters the invited person's email. The invitation appears in My Rentals
+after that person signs in with the matching **verified OIDC email** and already
+has access to the Rentals application. The recipient explicitly accepts it. This
+does not create an identity-provider account, grant a department group or send an
+email. Invitations expire after seven days; existing sessions from before this
+feature need a fresh sign-out/sign-in to obtain their email-verification claim.
+
+The workspace selector switches between personal and shared rental records. All
+members can edit the shared landlord/template and properties, confirm payment,
+generate receipts and download the shared history. Only the owner can rename the
+workspace, invite/cancel invitations or remove another member. Members cannot
+remove the owner. Revocation is checked server-side on every operation, including
+PDF downloads, even for an already open browser session.
+
+Each new receipt records who confirmed the payment and issued it; history shows
+the issuer's name. Historical receipts without that audit metadata are labelled
+**Not recorded (earlier receipt)**. The existing unique property/month rule is
+shared across members, so simultaneous generation yields one saved document.
+The workspace does not merge independently re-entered property records: invite
+members into the workspace containing the original rental instead of entering it
+again. Conversations remain private to each user.
+
+This version provides one owned workspace per user plus memberships in other
+workspaces, up to 25 members and pending invitations per workspace. No ownership
+transfer, automatic merge, viewer role, member self-leave or workspace deletion UI
+is included. A separate space per household/team can initially have its own owner.
+
 ## Privacy and storage
 
-Records are keyed by Work's stable signed-in user UUID. Every read, edit, archive,
-issue and download query checks that owner. Department membership grants access to
-the feature, not to another member's rental data. Mutation endpoints require the
+The workspace identifier is its owner's stable Work UUID. Existing `user_id`
+columns remain that workspace key for compatibility; they no longer identify the
+actor performing a shared operation. Every read, edit, archive, issue and download
+checks the actor's current membership under a workspace lock. Department membership
+alone grants no access to another workspace. Mutation endpoints require the
 existing same-origin CSRF check. Responses and PDFs are `no-store`; personal data
 is not placed in URLs or browser storage. The existing Work PostgreSQL role owns
-three additive tables, initialized under the startup migration advisory lock:
-`work_rental_profiles`, `work_rental_properties`, `work_rental_receipts`.
+tables, initialized under the startup migration advisory lock:
+`work_rental_profiles`, `work_rental_properties`, `work_rental_receipts`,
+`work_rental_workspaces`, `work_rental_members`, `work_rental_invites`.
+The migration adds workspace/membership metadata and an optional receipt issuer
+reference; it does not rewrite existing rental rows, templates or PDF bytes.
 
 Rentals and receipt rendering belong to Work; model access remains in Core.
 Monthly generation uses no LLM: the application fills in confirmed facts and
@@ -57,6 +96,7 @@ agent must use the same authenticated and confirmed business actions.
 
 CI covers database ownership, CSRF, explicit confirmation, variable payment dates,
 leap-year periods, cents arithmetic, PDF text, immutable downloads, duplicate
-prevention and model-draft isolation. Deploy reviewed images to AWS without
+prevention, verified-email invitations, removal of an active member, simultaneous
+issuance by two members, idempotent initialization and model-draft isolation. Deploy reviewed images to AWS without
 resetting the existing OIDC/PostgreSQL Helm values; verify actual startup and
 review an AWS-rendered synthetic PDF before user acceptance.

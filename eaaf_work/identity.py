@@ -155,6 +155,7 @@ class Identity:
             if not isinstance(name, str) or len(name) > 512 or (email and len(email) > 512):
                 raise ValueError('Invalid identity profile')
             profile = dict(issuer=self.settings.issuer, subject=claims['sub'], display_name=name, email=email,
+                           email_verified=claims.get('email_verified') is True,
                            groups=groups, is_admin=self.settings.admin_group in groups)
             session_token, csrf_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
             await run_in_threadpool(self.store.create_session, session_token, profile, csrf_token, expires,

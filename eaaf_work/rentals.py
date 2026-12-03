@@ -1,5 +1,6 @@
 """User-owned rentals and immutable monthly rent receipts. Amounts are integer cents."""
 import calendar
+from dataclasses import dataclass
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
@@ -28,6 +29,12 @@ DEFAULT_TEMPLATE = (
     'et ne vaut pas renonciation aux sommes éventuellement dues pour d’autres périodes.\n\n'
     'Établie le {issued_on}, par {landlord_name}.'
 )
+
+
+@dataclass(frozen=True)
+class RentalActor:
+    user_id: str
+    workspace_id: str | None = None
 
 
 def today():
@@ -181,10 +188,135 @@ class Rentals:
                     UNIQUE(property_id,month)
                 );
                 CREATE INDEX IF NOT EXISTS work_rental_receipts_owner ON work_rental_receipts(user_id,created_at DESC);
+                CREATE TABLE IF NOT EXISTS work_rental_workspaces (
+                    id UUID PRIMARY KEY REFERENCES work_users(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL, created_at BIGINT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS work_rental_members (
+                    workspace_id UUID NOT NULL REFERENCES work_rental_workspaces(id) ON DELETE CASCADE,
+                    user_id UUID NOT NULL REFERENCES work_users(id) ON DELETE CASCADE,
+                    joined_at BIGINT NOT NULL, PRIMARY KEY(workspace_id,user_id)
+                );
+                CREATE INDEX IF NOT EXISTS work_rental_members_user ON work_rental_members(user_id);
+                CREATE TABLE IF NOT EXISTS work_rental_invites (
+                    id UUID PRIMARY KEY, workspace_id UUID NOT NULL REFERENCES work_rental_workspaces(id) ON DELETE CASCADE,
+                    email TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','accepted','revoked')),
+                    created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, UNIQUE(workspace_id,email)
+                );
+                CREATE INDEX IF NOT EXISTS work_rental_invites_email ON work_rental_invites(email,status);
+                ALTER TABLE work_rental_receipts ADD COLUMN IF NOT EXISTS issued_by UUID REFERENCES work_users(id) ON DELETE SET NULL;
+                INSERT INTO work_rental_workspaces SELECT id,'My rentals',EXTRACT(EPOCH FROM NOW())::bigint FROM work_users ON CONFLICT DO NOTHING;
+                INSERT INTO work_rental_members SELECT id,id,created_at FROM work_rental_workspaces ON CONFLICT DO NOTHING;
             ''')
+
+    @staticmethod
+    def actor(user):
+        return user if isinstance(user, RentalActor) else RentalActor(str(user))
+
+    def scope(self, db, user, manage=False):
+        actor = self.actor(user)
+        # New OIDC users also get a personal workspace without waiting for a restart.
+        db.execute('INSERT INTO work_rental_workspaces VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
+                   (actor.user_id, 'My rentals', int(time.time())))
+        db.execute('INSERT INTO work_rental_members VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
+                   (actor.user_id, actor.user_id, int(time.time())))
+        selected = actor.workspace_id or actor.user_id
+        row = db.execute('''SELECT w.id,w.name FROM work_rental_workspaces w JOIN work_rental_members m ON m.workspace_id=w.id
+            WHERE w.id=%s AND m.user_id=%s FOR ''' + ('UPDATE' if manage else 'SHARE') + ' OF w',
+            (selected, actor.user_id)).fetchone()
+        if not row:
+            raise ConversationError(404, 'Rental workspace not found or access has been removed')
+        if manage and str(row['id']) != str(actor.user_id):
+            raise ConversationError(403, 'Only the workspace owner can manage sharing')
+        return str(row['id'])
+
+    def workspaces(self, user, email=None):
+        actor = self.actor(user)
+        with self.sessions.connect() as db:
+            self.scope(db, RentalActor(actor.user_id))
+            rows = db.execute('''SELECT w.id,w.name,w.created_at FROM work_rental_workspaces w
+                JOIN work_rental_members m ON m.workspace_id=w.id WHERE m.user_id=%s ORDER BY w.created_at,w.id''',
+                (actor.user_id,)).fetchall()
+            invites = db.execute('''SELECT i.id,w.name,i.expires_at FROM work_rental_invites i JOIN work_rental_workspaces w ON w.id=i.workspace_id
+                WHERE i.email=%s AND i.status='pending' AND i.expires_at>%s ORDER BY i.created_at''',
+                (email, int(time.time()))).fetchall() if email else []
+            return dict(workspaces=[dict(id=str(row['id']),name=row['name'],role='owner' if str(row['id'])==actor.user_id else 'member') for row in rows],
+                        invitations=[dict(id=str(row['id']),name=row['name'],expires_at=row['expires_at']) for row in invites])
+
+    def sharing(self, user):
+        actor = self.actor(user)
+        with self.sessions.connect() as db:
+            workspace = self.scope(db, actor)
+            name = db.execute('SELECT name FROM work_rental_workspaces WHERE id=%s', (workspace,)).fetchone()['name']
+            members = db.execute('''SELECT u.id,u.display_name FROM work_rental_members m JOIN work_users u ON u.id=m.user_id
+                WHERE m.workspace_id=%s ORDER BY m.joined_at,u.id''', (workspace,)).fetchall()
+            owner = workspace == actor.user_id
+            invitations = db.execute('''SELECT id,email,expires_at FROM work_rental_invites
+                WHERE workspace_id=%s AND status='pending' AND expires_at>%s ORDER BY created_at''',
+                (workspace, int(time.time()))).fetchall() if owner else []
+            return dict(id=workspace,name=name,role='owner' if owner else 'member',
+                        members=[dict(id=str(row['id']),name=row['display_name'],role='owner' if str(row['id'])==workspace else 'member') for row in members],
+                        invitations=[dict(id=str(row['id']),email=row['email'],expires_at=row['expires_at']) for row in invitations])
+
+    def rename(self, user, name):
+        with self.sessions.connect() as db:
+            workspace = self.scope(db, user, manage=True)
+            db.execute('UPDATE work_rental_workspaces SET name=%s WHERE id=%s', (name, workspace))
+
+    def invite(self, user, email):
+        with self.sessions.connect() as db:
+            workspace = self.scope(db, user, manage=True)
+            present = db.execute('''SELECT 1 FROM work_rental_members m JOIN work_users u ON u.id=m.user_id
+                WHERE m.workspace_id=%s AND lower(u.email)=%s''', (workspace,email)).fetchone()
+            if present:
+                raise ConversationError(409, 'This person is already a member')
+            count = db.execute('SELECT count(*) AS n FROM work_rental_members WHERE workspace_id=%s', (workspace,)).fetchone()['n']
+            pending = db.execute("SELECT count(*) AS n FROM work_rental_invites WHERE workspace_id=%s AND status='pending' AND expires_at>%s", (workspace,int(time.time()))).fetchone()['n']
+            if count+pending >= 25:
+                raise ConversationError(409, 'This workspace supports up to 25 members and pending invitations')
+            identifier = str(uuid4())
+            db.execute('''INSERT INTO work_rental_invites VALUES (%s,%s,%s,'pending',%s,%s)
+                ON CONFLICT(workspace_id,email) DO UPDATE SET id=EXCLUDED.id,status='pending',created_at=EXCLUDED.created_at,expires_at=EXCLUDED.expires_at''',
+                (identifier,workspace,email,int(time.time()),int(time.time())+7*86400))
+            return dict(id=identifier)
+
+    def accept(self, user, identifier, verified_email):
+        if not verified_email:
+            raise ConversationError(403, 'Sign out and sign in with a verified email address to accept invitations')
+        actor = self.actor(user)
+        with self.sessions.connect() as db:
+            row = db.execute('''SELECT w.id FROM work_rental_workspaces w JOIN work_rental_invites i ON i.workspace_id=w.id
+                WHERE i.id=%s AND i.email=%s AND i.status='pending' AND i.expires_at>%s FOR UPDATE OF w''',
+                (identifier,verified_email,int(time.time()))).fetchone()
+            if not row:
+                raise ConversationError(404, 'Invitation not found, expired or no longer available')
+            workspace = str(row['id'])
+            # Recheck under the workspace lock so cancel/remove and accept are serialized.
+            valid = db.execute("SELECT 1 FROM work_rental_invites WHERE id=%s AND email=%s AND status='pending' AND expires_at>%s",
+                               (identifier,verified_email,int(time.time()))).fetchone()
+            if not valid:
+                raise ConversationError(404, 'Invitation is no longer available')
+            db.execute('INSERT INTO work_rental_members VALUES (%s,%s,%s) ON CONFLICT DO NOTHING', (workspace,actor.user_id,int(time.time())))
+            db.execute("UPDATE work_rental_invites SET status='accepted' WHERE id=%s", (identifier,))
+            return dict(workspace_id=workspace)
+
+    def remove_member(self, user, member):
+        with self.sessions.connect() as db:
+            workspace = self.scope(db, user, manage=True)
+            if str(member)==workspace:
+                raise ConversationError(409, 'The owner cannot be removed')
+            db.execute('DELETE FROM work_rental_members WHERE workspace_id=%s AND user_id=%s', (workspace,member))
+
+    def cancel_invite(self, user, identifier):
+        with self.sessions.connect() as db:
+            workspace = self.scope(db, user, manage=True)
+            result = db.execute("UPDATE work_rental_invites SET status='revoked' WHERE id=%s AND workspace_id=%s AND status='pending'", (identifier,workspace))
+            if not result.rowcount:
+                raise ConversationError(404, 'Pending invitation not found')
 
     def profile(self, user):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             row = db.execute('SELECT * FROM work_rental_profiles WHERE user_id=%s', (user,)).fetchone()
             return dict(landlord_name=row['landlord_name'], landlord_address=row['landlord_address'],
                         receipt_template=row['receipt_template'], example_name=row['example_name']) if row else dict(
@@ -192,15 +324,18 @@ class Rentals:
 
     def save_profile(self, user, value):
         validate_template(value.receipt_template)
+        actor = user
         with self.sessions.connect() as db:
+            user = self.scope(db, actor)
             db.execute('''INSERT INTO work_rental_profiles (user_id,landlord_name,landlord_address,receipt_template,updated_at)
                 VALUES (%s,%s,%s,%s,%s) ON CONFLICT (user_id) DO UPDATE SET landlord_name=EXCLUDED.landlord_name,
                 landlord_address=EXCLUDED.landlord_address,receipt_template=EXCLUDED.receipt_template,updated_at=EXCLUDED.updated_at''',
                 (user, value.landlord_name, value.landlord_address, value.receipt_template, int(time.time()*1000)))
-        return self.profile(user)
+        return self.profile(actor)
 
     def example(self, user, filename=None, text=None):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             if text is not None:
                 result = db.execute('UPDATE work_rental_profiles SET example_name=%s,example_text=%s WHERE user_id=%s',
                                     (filename, text, user))
@@ -213,6 +348,7 @@ class Rentals:
 
     def properties(self, user):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             rows = db.execute('SELECT id,data FROM work_rental_properties WHERE user_id=%s AND active ORDER BY created_at,id', (user,)).fetchall()
             return [dict(id=str(row['id']), **row['data']) for row in rows]
 
@@ -227,6 +363,7 @@ class Rentals:
     def save_property(self, user, value, identifier=None):
         now = int(time.time()*1000)
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             # Serialize edits and the bounded property count for one owner.
             db.execute('SELECT id FROM work_users WHERE id=%s FOR UPDATE', (user,))
             if identifier:
@@ -244,12 +381,15 @@ class Rentals:
 
     def archive(self, user, identifier):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             self.owned_property(db, user, identifier)
             db.execute('UPDATE work_rental_properties SET active=false WHERE id=%s AND user_id=%s', (identifier, user))
 
     def snapshot(self, user, identifier, value, persist=False):
         start, end = value.validate_payment()
+        actor = self.actor(user)
         with self.sessions.connect() as db:
+            user = self.scope(db, actor)
             property_row = self.owned_property(db, user, identifier)
             profile = db.execute('SELECT * FROM work_rental_profiles WHERE user_id=%s FOR SHARE', (user,)).fetchone()
             if not profile:
@@ -261,29 +401,36 @@ class Rentals:
                     raise ConversationError(409, 'A receipt already exists for this month with another payment date. Download the original from history')
                 return dict(id=str(previous['id']), existing=True)
             details = property_row['data']
+            issuer_name = db.execute('SELECT display_name FROM work_users WHERE id=%s', (actor.user_id,)).fetchone()['display_name']
             receipt_id = str(uuid4())
             snapshot = dict(landlord_name=profile['landlord_name'], landlord_address=profile['landlord_address'],
                             property_name=details['label'], rental_address=details['address'], tenant_name=details['tenant_name'],
                             rent_cents=details['rent_cents'], charges_cents=details['charges_cents'],
                             total_cents=details['rent_cents']+details['charges_cents'], month=value.month,
                             period_start=start.isoformat(), period_end=end.isoformat(), paid_on=value.paid_on.isoformat(),
-                            issued_on=today().isoformat(), receipt_number=value.month + '-' + receipt_id[:8].upper())
+                            issued_on=today().isoformat(), receipt_number=value.month + '-' + receipt_id[:8].upper(),
+                            issued_by_user_id=actor.user_id, issued_by_name=issuer_name,
+                            payment_confirmed_by_user_id=actor.user_id)
             validate_template(profile['receipt_template'])
             pdf = document(snapshot, profile['receipt_template'], draft=not persist)
             if not persist:
                 return pdf
-            db.execute('INSERT INTO work_rental_receipts VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
-                       (receipt_id, user, identifier, value.month, value.paid_on, Jsonb(snapshot), pdf, int(time.time()*1000)))
+            db.execute('''INSERT INTO work_rental_receipts (id,user_id,property_id,month,paid_on,snapshot,pdf,created_at,issued_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                       (receipt_id, user, identifier, value.month, value.paid_on, Jsonb(snapshot), pdf, int(time.time()*1000), actor.user_id))
             return dict(id=receipt_id, existing=False)
 
     def receipts(self, user):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             rows = db.execute('SELECT id,month,paid_on,snapshot FROM work_rental_receipts WHERE user_id=%s ORDER BY created_at DESC LIMIT 100', (user,)).fetchall()
             return [dict(id=str(row['id']), month=row['month'], paid_on=row['paid_on'].isoformat(),
-                         property_name=row['snapshot']['property_name'], total_cents=row['snapshot']['total_cents']) for row in rows]
+                         property_name=row['snapshot']['property_name'], total_cents=row['snapshot']['total_cents'],
+                         issued_by=row['snapshot'].get('issued_by_name', 'Not recorded (earlier receipt)')) for row in rows]
 
     def download(self, user, identifier):
         with self.sessions.connect() as db:
+            user = self.scope(db, user)
             row = db.execute('SELECT pdf,month FROM work_rental_receipts WHERE id=%s AND user_id=%s', (identifier, user)).fetchone()
             if not row:
                 raise ConversationError(404, 'Receipt not found')
