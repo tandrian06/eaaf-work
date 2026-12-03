@@ -15,8 +15,12 @@ conversation links. General App continues to use the internal `global` departmen
 so this rename does not move or reset existing conversations. Existing Core API
 paths and old Work API endpoints remain compatible.
 
-My Rentals and My Groceries currently offer conversations and sample reference
-documents, not completed rental-management or shopping systems. HR supports payroll
+My Rentals now includes private rental records and monthly PDF rent receipts:
+save the landlord, apartments, tenants and amounts once, then confirm full payment
+and enter its actual date each month. An optional example helps draft reusable
+wording; every generated receipt is saved privately. See the
+[rental receipt guide](docs/rental-receipts.md). My Groceries currently offers
+conversations and sample reference documents. HR supports payroll
 preparation conversations, not validated payroll calculation, payslip issuance or
 leave approval. Price APIs, shared shopping lists and business actions are future
 increments. Legacy `it`/`marketing` database, Core and Cognito identifiers are retained
@@ -66,13 +70,16 @@ With both providers enabled in Core, select `eaaf-openai-mini` to compare genera
 flowchart LR
     Browser["Browser"] --> Portal
     subgraph Work["AI for Work"]
-        Portal["Chat portal"] --> RAG["Department RAG"]
+        Portal["Applications and conversations"] --> RAG["Department RAG"]
+        Portal --> Rentals["My Rentals · records and PDF receipts"]
+        Rentals --> PrivateDB["Private user-owned PostgreSQL data"]
     end
     subgraph Core["EAAF Core"]
         Gateway["Gateway · authentication and policies"] --> Router["LiteLLM Proxy"]
     end
     Portal -->|"Check key, department, and model"| Gateway
     RAG -->|"Generation and optional embeddings"| Gateway
+    Rentals -.->|"Optional example-to-wording draft"| Gateway
     Router --> Mock["Local mock"]
     Router -.-> OpenAI["OpenAI · generation and embeddings"]
     Router -.-> Claude["Anthropic · Claude generation"]

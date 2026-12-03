@@ -85,7 +85,7 @@ document.querySelector('#welcome-title').textContent = experience.heading;
 document.querySelector('#welcome-symbol').textContent = experience.symbol;
 document.querySelector('#welcome-description').textContent = space === 'hr'
   ? 'Prepare and explore employee information. Payroll calculations and leave submissions are not available yet.'
-  : space === 'it' ? 'Prepare your information and draft questions. Issuing or sending rent receipts is not available yet.'
+  : space === 'it' ? 'Explore rental questions here. Use Rentals & receipts to save your properties and download monthly receipts after confirming payment.'
   : space === 'marketing' ? 'Plan lists and budgets together. Live retailer prices and comparisons are not connected yet.'
   : 'Ask a question, explore an idea or make a start on something new.';
 document.title = `${experience.title} · EAAF Work`;
