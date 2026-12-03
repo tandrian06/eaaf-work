@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
+from .rentals import Rentals
+from .rental_routes import install as install_rentals
 
 ASSETS = Path(__file__).resolve().parents[1] / "chat"
 KNOWLEDGE = ASSETS.parent / "config" / "knowledge.yaml"
@@ -112,6 +114,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     enabled = mode == 'oidc' or identity_settings is not None
     identity = Identity(identity_settings or IdentitySettings.from_env(), session_store, oidc_transport) if enabled else None
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
+    rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.identity = identity
@@ -125,6 +128,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             try:
                 await identity.initialize()
                 await run_in_threadpool(conversations.initialize)
+                if rentals:
+                    await run_in_threadpool(rentals.initialize)
             except Exception:
                 raise RuntimeError('Work identity configuration or storage could not be initialized') from None
         ca_file = os.getenv("EAAF_GATEWAY_CA_FILE")
@@ -173,7 +178,10 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                         identity.csrf(request)
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
-            return await call_next(request)
+            response = await call_next(request)
+            if path.startswith('/api/rentals'):
+                response.headers.update(NO_STORE)
+            return response
         finally:
             if path == '/auth/callback':
                 request.scope['query_string'] = b''
@@ -366,7 +374,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         payload = body.model_dump(exclude={"use_knowledge", "retrieval"})
         guidance = {
             'hr': 'You are the HR App assistant for employee records, attendance, absences and payroll preparation, including nannies and other employees. No payroll calculator, payslip issuer, employment declaration or leave-approval tool is connected. Help prepare questions or drafts; never claim an action was submitted or completed.',
-            'it': 'You are the My Rentals assistant for rental information, tenants, rent payments and receipt preparation. No bank, rental-management or document-sending tool is connected. Help organize information or drafts; never claim payments were verified or documents issued or sent.',
+            'it': 'You are the My Rentals assistant for rental information, tenants, rent payments and receipt preparation. Rental records and monthly PDF receipts are managed in the Rentals & receipts tab, after the signed-in owner confirms full payment and enters its date. You cannot read or change those records from this conversation. No bank or document-sending tool is connected. Never claim payments were verified, records edited or documents issued or sent through this chat.',
             'marketing': 'You are the My Groceries assistant for household shopping lists and budgets. No retailer API, live price comparison, shared-list editor or ordering tool is connected. Never invent live prices, promotions or stock availability or claim an order was placed.',
         }.get(department, '')
         if not body.use_knowledge:
@@ -433,6 +441,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
+    install_rentals(app, identity, rentals, call_gateway)
     return app
 
 

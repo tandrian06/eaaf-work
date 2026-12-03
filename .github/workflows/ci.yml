@@ -36,4 +36,4 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: helm lint charts/eaaf-work --set image.repository=eaaf-work --set image.tag=review --set gateway.url=http://core:8000
       - run: python -m pytest -q
-      - run: node --check chat/application.js && node --check chat/home.js
+      - run: node --check chat/application.js && node --check chat/home.js && node --check chat/rentals.js
