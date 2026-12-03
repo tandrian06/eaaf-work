@@ -1,8 +1,10 @@
 """Gross-income facts: actual receipt dates, source deduplication and workspace access."""
 import csv
+import os
 from io import StringIO
 
 from test_rentals import rental_browser,HEADERS,PROFILE,PROPERTY,setup_rental
+from eaaf_work.sessions import PostgresSessions
 
 
 def payment(month='2024-12',paid_on='2025-01-03',**kwargs):
@@ -82,3 +84,15 @@ def test_export_and_summary_obey_membership_and_do_not_assume_tax_choices(rental
     assert client.get('/api/rentals/income?year=2025',headers={'X-Rental-Workspace':owner}).status_code==404
     assert client.get('/api/rentals/income.csv?year=2025',headers={'X-Rental-Workspace':owner}).status_code==404
     assert client.get('/api/rentals/income?year=1800').status_code==422
+
+
+def test_known_legacy_receipt_conflict_blocks_export_until_reconciled(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client)
+    value=dict(month='2024-01',paid_on='2024-01-05',payment_confirmed=True)
+    client.post('/api/rentals/properties/'+prop+'/receipts',headers=HEADERS,json=value)
+    # Simulate a pre-register conflicting manual entry, not a supported application write.
+    with PostgresSessions(os.environ['TEST_WORK_DATABASE_URL']).connect() as db:
+        db.execute('UPDATE work_rental_income SET receipt_id=NULL,rent_cents=90000 WHERE property_id=%s',(prop,))
+    assert client.get('/api/rentals/income?year=2024').json()['unlinked_receipts']==1
+    assert client.get('/api/rentals/income.csv?year=2024').status_code==409

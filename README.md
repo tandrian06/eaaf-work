@@ -77,7 +77,7 @@ flowchart LR
     Browser["Browser"] --> Portal
     subgraph Work["AI for Work"]
         Portal["Applications and conversations"] --> RAG["Department RAG"]
-        Portal --> Rentals["My Rentals · records and PDF receipts"]
+        Portal --> Rentals["My Rentals · receipts and gross income"]
         Rentals --> PrivateDB["Member-scoped rental workspaces · PostgreSQL"]
     end
     subgraph Core["EAAF Core"]

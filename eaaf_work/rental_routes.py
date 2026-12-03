@@ -64,6 +64,8 @@ def install(app, identity, rentals, call_gateway):
     async def annual_export(request: Request,year: int = Query(default=today().year,ge=2000,le=2100)):
         actor=owner(request)
         summary=await run_in_threadpool(income.annual,actor,year)
+        if summary['unlinked_receipts']:
+            raise HTTPException(409,'Reconcile the unmatched saved receipts in this year before exporting the income total')
         return Response(csv_export(summary),media_type='text/csv; charset=utf-8',headers={**NO_STORE,
                         'Content-Disposition':f'attachment; filename="rental-income-{year}.csv"'})
 
