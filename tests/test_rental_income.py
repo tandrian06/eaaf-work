@@ -26,6 +26,9 @@ def test_income_uses_actual_receipt_year_and_counts_rent_plus_charges(rental_bro
     assert summary['totals']==dict(rent_cents=99500,charges_cents=8500,gross_cents=108000)
     assert summary['manual']==1 and summary['receipt_backed']==0
     assert summary['months'][0]['gross_cents']==108000
+    assert next(x for x in summary['rental_months'] if x['month']=='2024-12')['gross_cents']==108000
+    assert next(x for x in summary['rental_months'] if x['month']=='2025-01')['gross_cents']==0
+    assert sum(x['gross_cents'] for x in summary['rental_months'])==summary['totals']['gross_cents']
     assert summary['not_a_tax_calculation'] is True
     # Generating the matching document attaches evidence; it does not add income.
     receipt=client.post('/api/rentals/properties/'+prop+'/receipts',headers=HEADERS,
@@ -37,6 +40,20 @@ def test_income_uses_actual_receipt_year_and_counts_rent_plus_charges(rental_bro
     assert updated['manual']==0 and updated['receipt_backed']==1
     bad=dict(body,rent_cents=100000,revision=0,reason='Correction')
     assert client.put('/api/rentals/properties/'+prop+'/income/'+identifier,headers=HEADERS,json=bad).status_code==409
+
+
+def test_chart_separates_rental_period_and_received_month_without_changing_year_scope(rental_browser):
+    client,_,_=rental_browser
+    prop=setup_rental(client)
+    url='/api/rentals/properties/'+prop+'/income'
+    client.post(url,headers=HEADERS,json=payment(month='2024-10',paid_on='2024-11-03'))
+    client.post(url,headers=HEADERS,json=dict(payment(month='2024-11',paid_on='2024-12-02'),rent_cents=100000))
+    summary=client.get('/api/rentals/income?year=2024').json()
+    received={x['month']:x['gross_cents'] for x in summary['months']}
+    rental={x['month']:x['gross_cents'] for x in summary['rental_months']}
+    assert received['2024-10']==0 and received['2024-11']==108000 and received['2024-12']==108500
+    assert rental['2024-10']==108000 and rental['2024-11']==108500 and rental['2024-12']==0
+    assert sum(received.values())==sum(rental.values())==summary['totals']['gross_cents']
 
 
 def test_preview_is_not_income_but_issued_receipt_is_included(rental_browser):
