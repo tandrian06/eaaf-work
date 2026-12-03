@@ -12,6 +12,7 @@
   function showRentals(visible) {
     section.hidden = !visible; conversation.hidden = visible;
     rentalTab.setAttribute('aria-selected', String(visible)); chatTab.setAttribute('aria-selected', String(!visible));
+    document.querySelector('.settings-popover').hidden = visible;
     document.querySelector('#new-chat').hidden = visible;
     document.querySelector('#saved-conversations').hidden = visible;
   }

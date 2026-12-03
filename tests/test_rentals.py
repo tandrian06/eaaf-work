@@ -104,6 +104,8 @@ def test_receipt_is_deterministic_private_and_keeps_original_snapshot(rental_bro
     receipt_id=issued.json()['id']
     url='/api/rentals/receipts/'+receipt_id+'/pdf'
     pdf=client.get(url)
+    # Real PDFs exercise the bounded pypdf configuration, not just the text-file path.
+    assert 'Locataire synthétique' in extract_example(pdf.content, 'example.pdf')
     text='\n'.join(p.extract_text() for p in PdfReader(BytesIO(pdf.content)).pages)
     for expected in ['1 080,00 EUR','995,00 EUR','85,00 EUR','29/02/2024','04/03/2024','Locataire synthétique']:
         assert expected in text

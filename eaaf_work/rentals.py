@@ -135,13 +135,16 @@ def extract_example(content, filename):
         if filename.lower().endswith('.txt'):
             text = content.decode('utf-8-sig')
         elif filename.lower().endswith('.pdf') and content.startswith(b'%PDF-'):
-            from pypdf import PdfReader
-            from pypdf import filters
-            filters.ZLIB_MAX_OUTPUT_LENGTH = 2 * 1024 * 1024
-            reader = PdfReader(BytesIO(content))
-            if reader.is_encrypted or not 1 <= len(reader.pages) <= 5:
-                raise ValueError()
-            text = '\n'.join(page.extract_text() or '' for page in reader.pages)
+            from pypdf import PdfReader, apply_configuration
+            # Context-local bounds; do not mutate removed legacy constants or other readers.
+            with apply_configuration(zlib_maximum_output_length=2 * 1024 * 1024,
+                                     maximum_declared_stream_length=2 * 1024 * 1024,
+                                     stream_decoding_work_maximum_length=16 * 1024 * 1024,
+                                     page_tree_maximum_entries=1000, page_tree_maximum_page_entries=1000):
+                reader = PdfReader(BytesIO(content))
+                if reader.is_encrypted or not 1 <= len(reader.pages) <= 5:
+                    raise ValueError()
+                text = '\n'.join(page.extract_text() or '' for page in reader.pages)
         else:
             raise ValueError()
         if not 20 <= len(text.strip()) <= 12000:
