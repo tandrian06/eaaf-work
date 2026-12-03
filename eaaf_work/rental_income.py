@@ -56,7 +56,8 @@ def sync_receipts(db, user=None):
     db.execute('''INSERT INTO work_rental_income
         (id,user_id,property_id,month,paid_on,rent_cents,charges_cents,data,receipt_id,created_by,created_at,updated_at)
         SELECT id,user_id,property_id,month,paid_on,(snapshot->>'rent_cents')::bigint,(snapshot->>'charges_cents')::bigint,
-            jsonb_build_object('property_name',snapshot->>'property_name','tenant_name',snapshot->>'tenant_name','note','From saved receipt'),
+            jsonb_build_object('property_name',snapshot->>'property_name','tenant_name',snapshot->>'tenant_name',
+                'rental_address',snapshot->>'rental_address','note','From saved receipt'),
             id,issued_by,created_at,created_at
         FROM work_rental_receipts WHERE (%s::uuid IS NULL OR user_id=%s) ON CONFLICT DO NOTHING''', (user,user))
 
@@ -65,6 +66,7 @@ def item(row):
     return dict(id=str(row['id']),property_id=str(row['property_id']),month=row['month'],paid_on=row['paid_on'].isoformat(),
                 rent_cents=row['rent_cents'],charges_cents=row['charges_cents'],total_cents=row['rent_cents']+row['charges_cents'],
                 property_name=row['data']['property_name'],tenant_name=row['data']['tenant_name'],note=row['data'].get('note',''),
+                rental_address=row['data'].get('rental_address'),
                 receipt_id=str(row['receipt_id']) if row['receipt_id'] else None,revision=row['revision'],active=row['active'])
 
 
@@ -82,7 +84,7 @@ class Income:
             previous=db.execute('SELECT * FROM work_rental_income WHERE user_id=%s AND property_id=%s AND month=%s AND active FOR UPDATE',
                                 (workspace,property_id,value.month)).fetchone()
             details=property_row['data']
-            data=dict(property_name=details['label'],tenant_name=details['tenant_name'],note=value.note)
+            data=dict(property_name=details['label'],tenant_name=details['tenant_name'],rental_address=details['address'],note=value.note)
             now=int(time.time()*1000)
             if identifier:
                 if not previous or str(previous['id'])!=str(identifier):
@@ -91,6 +93,7 @@ class Income:
                     raise ConversationError(409,'This payment is backed by an issued receipt and cannot be changed here')
                 if previous['revision']!=value.revision:
                     raise ConversationError(409,'This payment changed. Reload the register before correcting it')
+                data=dict(previous['data'],note=value.note)
                 db.execute('UPDATE work_rental_income SET paid_on=%s,rent_cents=%s,charges_cents=%s,data=%s,updated_at=%s,revision=revision+1 WHERE id=%s',
                            (value.paid_on,value.rent_cents,value.charges_cents,Jsonb(data),now,identifier))
                 current=db.execute('SELECT * FROM work_rental_income WHERE id=%s',(identifier,)).fetchone()
@@ -108,6 +111,18 @@ class Income:
                     (identifier,workspace,property_id,value.month,value.paid_on,value.rent_cents,value.charges_cents,Jsonb(data),actor.user_id,now,now))
                 current=db.execute('SELECT * FROM work_rental_income WHERE id=%s',(identifier,)).fetchone()
             return item(current)
+
+    def receipt(self,actor,identifier,revision,confirmed):
+        if not confirmed:
+            raise ConversationError(422,'Confirm the recorded payment details before generating its receipt')
+        with self.rentals.sessions.connect() as db:
+            workspace=self.rentals.scope(db,actor)
+            row=db.execute('SELECT property_id,month,paid_on FROM work_rental_income WHERE id=%s AND user_id=%s AND active',
+                           (identifier,workspace)).fetchone()
+            if not row:raise ConversationError(404,'Recorded payment not found')
+        # Snapshot rechecks scope, active status and revision under the property/payment locks.
+        return self.rentals.snapshot(actor,row['property_id'],ReceiptInput(month=row['month'],paid_on=row['paid_on'],payment_confirmed=True),
+                                     True,income_id=identifier,income_revision=revision)
 
     def void(self,actor,identifier,value):
         actor=self.rentals.actor(actor)

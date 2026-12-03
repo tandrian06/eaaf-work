@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import HTTPException, Request, Query
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
 
 from .identity import NO_STORE
@@ -33,6 +33,12 @@ class WorkspaceName(BaseModel):
 class InvitationInput(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     email: str = Field(min_length=3, max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+
+
+class ReceiptFromPayment(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    revision: int=Field(ge=0)
+    payment_confirmed: StrictBool
 
 
 def install(app, identity, rentals, call_gateway):
@@ -84,6 +90,12 @@ def install(app, identity, rentals, call_gateway):
         actor=owner(request)
         await run_in_threadpool(income.void,actor,payment_id,body)
         return Response(status_code=204,headers=NO_STORE)
+
+    @app.post('/api/rentals/income/{payment_id}/receipt')
+    async def receipt_from_payment(payment_id: UUID,body: ReceiptFromPayment,request: Request):
+        actor=owner(request)
+        result=await run_in_threadpool(income.receipt,actor,payment_id,body.revision,body.payment_confirmed)
+        return JSONResponse(result,status_code=200 if result['existing'] else 201,headers=NO_STORE)
 
     @app.get('/api/rentals/workspaces')
     async def workspaces(request: Request):
