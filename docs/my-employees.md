@@ -6,8 +6,9 @@ Open `/applications/employees`. Existing `/applications/hr` APIs and conversatio
 
 1. Open **My Employees → Employees → Add an employee**. Enter first name, last name, address, employment start date and a suggested or custom job type. New job types are retained in this workspace.
 2. The employee opens in **Monthly summary**. Expand **Hourly rates & history** and save the initial hourly rate in EUR, explicitly selecting **Net** or **Gross**, with an effective date covering the first shift.
-3. Select the month worked. Record a date, start/end times and unpaid break minutes, or an absence/leave date. Enter kilometres and the agreed rate, fixed allowances, or reimbursed expenses separately.
-4. Review the monthly totals and confirm the actual payment date only after payment. The application does not send money.
+3. In **Attendance & summary**, set **Usual hours per day** (for example 8), then click **Save usual hours**. Select the presence days in the monthly calendar. Each newly selected date takes the usual duration; click **Hours** below a selected day to set an exception. Click **Save attendance** to save all selections atomically. Unchecking a recorded work day removes that day’s working time when saving.
+4. Use **Absences, leave & detailed time entries** for absence/leave dates or optional start/end times. Enter kilometre allowances, fixed allowances or expenses separately.
+5. Review the monthly totals and confirm the actual payment date only after payment. The application does not send money.
 
 Same-day shifts only: split overnight shifts over two calendar dates. Clock minutes minus unpaid breaks are paid at the applicable rate and rounded to the nearest cent per entry. Overlapping shifts, duplicate shifts and attendance conflicting with an absence/leave date are rejected. This tracker does not calculate DST adjustments, overtime, statutory contributions, paid-leave entitlements, tax exemptions, gross/net conversion or payslips. Absence and leave record a whole date and add no remuneration. EUR is the only supported currency initially. The selected month is the **month worked**, not the month money was received.
 
@@ -51,3 +52,11 @@ flowchart LR
 ```
 
 Saved employee records are not sent to Core or a model provider. A user can still choose to type information into their private conversation; normal provider disclosure rules then apply.
+
+## Presence calendar
+
+The calendar uses Monday-first weeks and date-only values, including leap years, without converting dates through the browser timezone. Future dates and dates before employment are disabled. Absence and leave dates remain visible and cannot be marked present until the conflicting entry is removed. Archived employees are read-only in the calendar.
+
+Usual daily hours are saved per employee, with a default of 8 hours initially. Changing this setting affects new selections only. Existing attendance and specific-day overrides retain their durations. Durations use whole minutes, up to 24 hours per date; for example, 7.5 hours means 7 h 30.
+
+Selections are drafts until **Save attendance**. The footer shows selected presence days, total hours and whether there are unsaved changes. Navigating away from the month or leaving the page warns before discarding a draft. The save compares the monthly fingerprint to reject concurrent changes. It updates only changed working-time dates, preserves unchanged shift IDs, rates and amounts, and leaves allowances, absences and leave untouched. Changed working-time dates replace detailed shifts with one daily-duration entry; previous entries are soft-removed with an audit trail. The server applies the hourly rate effective on each selected date. A missing rate or conflicting absence rejects the whole update. Saved payment confirmations become out of date if working-time records change.

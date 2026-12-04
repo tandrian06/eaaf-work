@@ -86,3 +86,47 @@ def test_employee_rounding_and_future_or_missing_rates_are_explicit(rental_brows
     assert c.post(base+'/rates',headers=HEADERS,json=dict(RATE,effective_on='2024-02-01',hourly_cents=True)).status_code==422
     second=c.post('/api/employees/records',headers=HEADERS,json=dict(EMPLOYEE,first_name='Other')).json()['id']
     assert c.post('/api/employees/records/'+second+'/time',headers=HEADERS,json=SHIFT).status_code==422
+
+def test_calendar_presence_default_hours_specific_day_and_payments(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=450,revision=0)).status_code==204
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=480,revision=0)).status_code==409
+    # Identity edits made by an older client must not reset saved usual daily hours.
+    assert c.put(base,headers=HEADERS,json=dict(EMPLOYEE,revision=1)).status_code==200
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['employee']['default_daily_minutes']==450
+    body=dict(month='2024-01',fingerprint=summary['fingerprint'],days=[dict(day='2024-01-02',minutes=450),dict(day='2024-01-03',minutes=360)])
+    assert c.put(base+'/calendar',json=body).status_code==403
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['minutes']==810 and summary['remuneration_cents']==16875
+    assert len(summary['time_entries'])==2
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==409
+    ids=[x['id'] for x in summary['time_entries']]
+    body['fingerprint']=summary['fingerprint']
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    assert [x['id'] for x in c.get(base+'/summary?month=2024-01').json()['time_entries']]==ids
+    assert c.post(base+'/payment?month=2024-01',headers=HEADERS,json=dict(paid_on='2024-02-01',fingerprint=summary['fingerprint'])).status_code==204
+    body['days']=[dict(day='2024-01-02',minutes=480)]
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['minutes']==480 and not summary['payment']['matches_current_summary']
+    assert c.post(base+'/time',headers=HEADERS,json=dict(SHIFT,day='2024-01-02')).status_code==409
+
+def test_calendar_preserves_non_work_entries_and_rejects_invalid_or_foreign_changes(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.post(base+'/time',headers=HEADERS,json=dict(day='2024-01-05',kind='absence')).status_code==200
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(day='2024-01-06',kind='expense',quantity=1,unit_cents=500,note='Expense')).status_code==200
+    summary=c.get(base+'/summary?month=2024-01').json()
+    body=dict(month='2024-01',fingerprint=summary['fingerprint'],days=[dict(day='2024-01-03',minutes=480),dict(day='2024-01-05',minutes=480)])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==409
+    assert c.get(base+'/summary?month=2024-01').json()['minutes']==0
+    for days in [[dict(day='2024-02-01',minutes=480)],[dict(day='2024-01-03',minutes=0)],[dict(day='2024-01-03',minutes=480)]*2]:
+        assert c.put(base+'/calendar',headers=HEADERS,json=dict(body,days=days)).status_code==422
+    body['days']=[dict(day='2024-01-03',minutes=480)]
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['absence_days']==1 and summary['allowances_cents']==500
+    sign_in(['work-hr'])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==404
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=480,revision=0)).status_code==404

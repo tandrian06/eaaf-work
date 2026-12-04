@@ -23,6 +23,22 @@ class EmployeeInput(Input):
     address: str=Field(min_length=1,max_length=600)
     job_type: str=Field(min_length=1,max_length=100)
     start_date: date
+    default_daily_minutes: StrictInt=Field(default=480,ge=1,le=1440)
+class ScheduleInput(Input):
+    default_daily_minutes: StrictInt=Field(ge=1,le=1440)
+    revision: StrictInt=Field(ge=0)
+class CalendarDay(Input):
+    day: date
+    minutes: StrictInt=Field(ge=1,le=1440)
+class CalendarInput(Input):
+    month: str=Field(pattern=r'^20\d{2}-(0[1-9]|1[0-2])$')
+    fingerprint: str=Field(pattern=r'^[a-f0-9]{64}$')
+    days: list[CalendarDay]=Field(max_length=31)
+    @model_validator(mode='after')
+    def dates(self):
+        if len({x.day for x in self.days})!=len(self.days):raise ValueError('Select each day only once')
+        if any(x.day.isoformat()[:7]!=self.month or x.day>today() for x in self.days):raise ValueError('Select past or current dates within the displayed month')
+        return self
 class RateInput(Input):
     effective_on: date
     hourly_cents: StrictInt=Field(ge=1,le=1000000)
@@ -33,16 +49,20 @@ class EntryInput(Input):
     start: str | None=Field(default=None,pattern=r'^([01]\d|2[0-3]):[0-5]\d$')
     end: str | None=Field(default=None,pattern=r'^([01]\d|2[0-3]):[0-5]\d$')
     break_minutes: StrictInt=Field(default=0,ge=0,le=1439)
+    duration_minutes: StrictInt | None=Field(default=None,ge=1,le=1440)
     note: str=Field(default='',max_length=300)
     revision: StrictInt=Field(default=0,ge=0)
     @model_validator(mode='after')
     def times(self):
         if self.day>today():raise ValueError('Record time already worked; future attendance is not supported')
         if self.kind=='work':
+            if self.duration_minutes is not None:
+                if self.start or self.end or self.break_minutes:raise ValueError('Use either daily hours or start/end times')
+                return self
             if not self.start or not self.end:raise ValueError('Enter start and end times')
             if self.end<=self.start:raise ValueError('End must be after start on the same day; split overnight shifts')
             if self.break_minutes>=minutes(self.end)-minutes(self.start):raise ValueError('Break must be shorter than the shift')
-        elif self.start or self.end or self.break_minutes:raise ValueError('Absence and leave use a date only; they do not calculate pay')
+        elif self.start or self.end or self.break_minutes or self.duration_minutes:raise ValueError('Absence and leave use a date only; they do not calculate pay')
         return self
 class AllowanceInput(Input):
     day: date
@@ -218,6 +238,8 @@ class Employees:
             workspace=self.lock(db,user);data=value.model_dump(mode='json')
             if identifier:
                 old=self.employee(db,workspace,identifier,True)
+                if 'default_daily_minutes' not in value.model_fields_set:
+                    data['default_daily_minutes']=old['data'].get('default_daily_minutes',480)
                 if old['revision']!=revision:raise ConversationError(409,'Employee changed. Reload before saving')
                 # Identity corrections do not change attendance or the immutable rate history.
                 first=db.execute("SELECT min(data->>'day') AS day FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['day']
@@ -267,9 +289,9 @@ class Employees:
                 for peer in peers:
                     if record_id and str(peer['id'])==str(record_id):continue
                     other=peer['data']
-                    if value.kind!='work' or other['kind']!='work' or (value.start<other['end'] and value.end>other['start']):
+                    if value.kind!='work' or other['kind']!='work' or value.duration_minutes is not None or other.get('duration_minutes') is not None or (value.start<other['end'] and value.end>other['start']):
                         raise ConversationError(409,'Time overlaps an existing entry or absence on this day')
-                data['minutes']=minutes(value.end)-minutes(value.start)-value.break_minutes if value.kind=='work' else 0
+                data['minutes']=(value.duration_minutes if value.duration_minutes is not None else minutes(value.end)-minutes(value.start)-value.break_minutes) if value.kind=='work' else 0
                 data['hourly_cents']=rates['hourly_cents'] if value.kind=='work' else 0
                 data['basis']=rates['basis'] if value.kind=='work' else None
                 data['amount_cents']=rounded(Decimal(data['minutes'])*data['hourly_cents']/60)
@@ -280,6 +302,40 @@ class Employees:
             else:
                 record_id=str(uuid4());db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,%s,%s,%s,%s)',(record_id,identifier,category,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
             return dict(id=str(record_id))
+
+    def schedule(self,user,identifier,value):
+        with self.sessions.connect() as db:
+            workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
+            if employee['revision']!=value.revision:raise ConversationError(409,'Employee changed. Reload before saving the daily hours')
+            data=dict(employee['data'],default_daily_minutes=value.default_daily_minutes)
+            self.audit(db,user,workspace,'change_daily_hours',identifier,employee['data'])
+            db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
+
+    def calendar(self,user,identifier,value):
+        """One atomic monthly presence update; retain unchanged shifts and all allowances."""
+        with self.sessions.connect() as db:
+            workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
+            summary=self.summary(db,workspace,identifier,value.month)
+            if summary['fingerprint']!=value.fingerprint:raise ConversationError(409,'Attendance or allowances changed. Reload the month before saving')
+            desired={x.day.isoformat():x.minutes for x in value.days};existing={};blocked=set()
+            for row in summary['time_entries']:
+                if row['kind']=='work':existing.setdefault(row['day'],[]).append(row)
+                else:blocked.add(row['day'])
+            if blocked & desired.keys():raise ConversationError(409,'Remove the absence or leave entry before marking this date present')
+            if any(day<employee['data']['start_date'] for day in desired):raise ConversationError(422,'A selected date precedes employment')
+            for day in sorted(existing.keys()|desired.keys()):
+                previous=existing.get(day,[]);wanted=desired.get(day,0)
+                if sum(x['minutes'] for x in previous)==wanted:continue
+                for row in previous:
+                    self.audit(db,user,workspace,'calendar_replace_time',row['id'],row)
+                    db.execute('UPDATE work_employee_records SET active=false,revision=revision+1,updated_by=%s WHERE id=%s',(self.actor(user).user_id,row['id']))
+                if wanted:
+                    rate=db.execute('SELECT hourly_cents,basis FROM work_employee_rates WHERE employee_id=%s AND effective_on<=%s ORDER BY effective_on DESC LIMIT 1',(identifier,day)).fetchone()
+                    if not rate:raise ConversationError(422,'Add an hourly rate covering '+day+' before saving attendance')
+                    data=dict(day=day,kind='work',start=None,end=None,break_minutes=0,duration_minutes=wanted,minutes=wanted,
+                        hourly_cents=rate['hourly_cents'],basis=rate['basis'],amount_cents=rounded(Decimal(wanted)*rate['hourly_cents']/60),note='')
+                    record_id=str(uuid4());db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,\'time\',%s,%s,%s)',
+                        (record_id,identifier,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
 
     def remove_record(self,user,identifier,record_id,revision):
         with self.sessions.connect() as db:
