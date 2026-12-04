@@ -38,7 +38,8 @@ def test_employee_time_rates_allowances_and_changed_payment(rental_browser):
     assert c.post(base+'/time',headers=HEADERS,json=dict(day='2024-01-04',kind='leave')).status_code==200
     assert c.get(base+'/summary?month=2024-01').json()['leave_days']==1
     assert c.post(base+'/allowances',headers=HEADERS,json=dict(day=SHIFT['day'],kind='fixed',quantity=2,unit_cents=40,note='Invalid')).status_code==422
-    assert c.post(base+'/rates',headers=HEADERS,json=dict(RATE,effective_on='2024-03-01',basis='gross')).status_code==409
+    assert c.post(base+'/rates',headers=HEADERS,json=dict(RATE,effective_on='2024-03-01',basis='gross')).status_code==204
+    assert c.get(base+'/summary?month=2024-01').json()['basis']=='net'
 
 def test_employee_workspace_membership_and_other_app_access_are_independent(rental_browser):
     c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
@@ -130,3 +131,40 @@ def test_calendar_preserves_non_work_entries_and_rejects_invalid_or_foreign_chan
     sign_in(['work-hr'])
     assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==404
     assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=480,revision=0)).status_code==404
+
+def test_monthly_expenses_are_not_assigned_a_fake_day_and_can_move_months(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    body=dict(month='2024-01',kind='expense',quantity=1,unit_cents=5000,note='Monthly transport')
+    result=c.post(base+'/allowances',headers=HEADERS,json=body);assert result.status_code==200,result.text
+    identifier=result.json()['id'];summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['allowances_cents']==5000 and summary['allowances'][0]['month']=='2024-01'
+    assert 'day' not in summary['allowances'][0]
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(body,day='2024-01-03')).status_code==422
+    assert c.post(base+'/allowances',headers=HEADERS,json={key:value for key,value in body.items() if key!='month'}).status_code==422
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(body,month='2023-12')).status_code==422
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(body,month='2099-12')).status_code==422
+    assert c.put(base+'/allowances/'+identifier,headers=HEADERS,json=dict(body,month='2024-02',revision=0)).status_code==200
+    assert c.get(base+'/summary?month=2024-01').json()['allowances_cents']==0
+    assert c.get(base+'/summary?month=2024-02').json()['allowances_cents']==5000
+    assert c.put(base+'/allowances/'+identifier,headers=HEADERS,json=dict(body,revision=0)).status_code==409
+    assert c.put(base+'/allowances/'+identifier,headers=HEADERS,json=dict(day='2024-02-05',kind='fixed',quantity=1,unit_cents=3500,note='Dated expense',revision=1)).status_code==200
+    assert c.get(base+'/summary?month=2024-02').json()['allowances'][0]['day']=='2024-02-05'
+
+def test_rate_basis_can_be_corrected_without_relabeling_saved_attendance(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.post(base+'/time',headers=HEADERS,json=SHIFT).status_code==200
+    before=c.get(base+'/summary?month=2024-01').json();rate=before['rates'][0]
+    correction=dict(hourly_cents=1400,basis='gross',revision=rate['revision'])
+    url=base+'/rates/'+rate['id']
+    assert c.put(url,json=correction).status_code==403
+    assert c.put(url,headers=HEADERS,json=correction).status_code==204
+    after=c.get(base+'/summary?month=2024-01').json()
+    assert after['rates'][0]['basis']=='gross' and after['rates'][0]['hourly_cents']==1400
+    assert after['time_entries']==before['time_entries'] and after['fingerprint']==before['fingerprint']
+    assert after['basis']=='net' and after['remuneration_cents']==3750
+    assert c.put(url,headers=HEADERS,json=correction).status_code==409
+    assert c.post(base+'/time',headers=HEADERS,json=dict(SHIFT,day='2024-01-04')).status_code==200
+    mixed=c.get(base+'/summary?month=2024-01').json()
+    assert mixed['basis']=='mixed' and mixed['remuneration_by_basis']==dict(net=3750,gross=4200)
+    sign_in(['work-hr'])
+    assert c.put(url,headers=HEADERS,json=dict(correction,revision=1)).status_code==404
