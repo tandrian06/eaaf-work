@@ -70,11 +70,11 @@ async function initializeControls() {
 }
 initializeControls();
 const slug = spacePath.split('/').at(-1);
-const space = ({ general: 'global', rentals: 'it', groceries: 'marketing' })[slug] || slug;
+const space = ({ general: 'global', employees: 'hr', rentals: 'it', groceries: 'marketing' })[slug] || slug;
 document.documentElement.dataset.application = space;
 const experiences = {
   global: { title: 'My assistant', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
-  hr: { title: 'HR App', description: 'People, attendance and payroll preparation.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me prepare payroll information for a nanny'] },
+  hr: { title: 'My Employees', description: 'Your people, working time and monthly follow-up.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me organize attendance for a nanny'] },
   it: { title: 'My Rentals', description: 'A helping hand with your rental questions.', heading: 'How can I help with your rentals?', symbol: 'R', prompts: ['Help me prepare a rent payment summary', 'What information should I gather for a rent receipt?', 'Help me organize my tenant information'] },
   marketing: { title: 'My Groceries', description: 'Make everyday shopping a little easier.', heading: 'What do you need for your household?', symbol: 'G', prompts: ['Help me create a shopping list', 'Organize my groceries by category', 'Help me plan a grocery budget'] },
 };
@@ -84,7 +84,7 @@ document.querySelector('#app-description').textContent = experience.description;
 document.querySelector('#welcome-title').textContent = experience.heading;
 document.querySelector('#welcome-symbol').textContent = experience.symbol;
 document.querySelector('#welcome-description').textContent = space === 'hr'
-  ? 'Prepare and explore employee information. Payroll calculations and leave submissions are not available yet.'
+  ? 'Use Employees to save details and rates, and Monthly summary to record working time and allowances. Conversations do not read or edit those records.'
   : space === 'it' ? 'Explore rental questions here. Use Rentals & receipts to save your properties and download monthly receipts after confirming payment.'
   : space === 'marketing' ? 'Plan lists and budgets together. Live retailer prices and comparisons are not connected yet.'
   : 'Ask a question, explore an idea or make a start on something new.';

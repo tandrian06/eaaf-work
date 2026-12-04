@@ -2,10 +2,10 @@
 
 ## Home and applications
 
-The Home page (`/`) presents My assistant separately from My applications: HR App,
+The Home page (`/`) presents My assistant separately from My applications: My Employees,
 My Rentals and My Groceries. Visibility follows the signed-in user's permissions.
 Application URLs are `/applications/general`,
-`/applications/hr`, `/applications/rentals` and `/applications/groceries`. Each application
+`/applications/employees`, `/applications/rentals` and `/applications/groceries`. Each application
 includes conversations and private saved history; more capabilities can be added
 to the application later. Settings contains assistant selection and optional search
 choices. The interface does not expose Gateway administration to signed-in users.
@@ -29,9 +29,11 @@ private imported/drawn signatures and apartment-aware PDF filenames.
 [The rental dashboard and gross-income guide](docs/rental-income.md) explains the
 annual recorded-payment summary, historical entry and CSV export for preparation
 without calculating taxes. My Groceries currently offers
-conversations and sample reference documents. HR supports payroll
-preparation conversations, not validated payroll calculation, payslip issuance or
-leave approval. Price APIs, shared shopping lists and business actions are future
+conversations and sample reference documents. My Employees saves employee identities,
+custom job types, immutable hourly-rate history, attendance and allowances in separate
+shared workspaces. Its monthly remuneration tracker records payment confirmations,
+not payslips, statutory contributions or automatic leave remuneration. See the
+[My Employees guide](docs/my-employees.md). Price APIs, shared shopping lists and business actions are future
 increments. Legacy `it`/`marketing` database, Core and Cognito identifiers are retained
 to preserve existing keys, access and private history; the new applications use
 those same isolated scopes. New reference corpora replace the old VPN/brand samples.

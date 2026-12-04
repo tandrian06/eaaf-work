@@ -11,7 +11,7 @@ def test_chat_pages_and_assets():
         home = client.get("/", follow_redirects=False)
         assert home.status_code == 200 and 'Home · EAAF Work' in home.text
         assert '/applications/general' in home.text
-        assert client.get("/chat/HR", follow_redirects=False).headers["location"] == "/applications/hr"
+        assert client.get("/chat/HR", follow_redirects=False).headers["location"] == "/applications/employees"
         redirected = client.get('/chat/global?conversation=example', follow_redirects=False)
         assert redirected.status_code == 308
         assert redirected.headers['location'] == '/applications/general?conversation=example'

@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
+from .employees import Employees
+from .employee_routes import install as install_employees
 from .rentals import Rentals
 from .rental_routes import install as install_rentals
 from .profiles import Profiles,install as install_profiles
@@ -38,7 +40,7 @@ PAGE_HEADERS = {
 
 
 def canonical_space(space: str) -> str:
-    canonical = {'general': 'global', 'rentals': 'it', 'groceries': 'marketing'}.get(space.lower(), space.lower())
+    canonical = {'general': 'global', 'employees': 'hr', 'rentals': 'it', 'groceries': 'marketing'}.get(space.lower(), space.lower())
     if canonical not in SPACES:
         raise HTTPException(404, "Chat space not found")
     return canonical
@@ -116,6 +118,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     identity = Identity(identity_settings or IdentitySettings.from_env(), session_store, oidc_transport) if enabled else None
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
+    employees=Employees(identity.store) if identity and hasattr(identity.store,'connect') else None
     profiles=Profiles(identity.store) if identity and hasattr(identity.store,'connect') else None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -132,6 +135,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 await run_in_threadpool(conversations.initialize)
                 if profiles:
                     await run_in_threadpool(profiles.initialize)
+                if employees:
+                    await run_in_threadpool(employees.initialize)
                 if rentals:
                     await run_in_threadpool(rentals.initialize)
             except Exception:
@@ -172,7 +177,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'rentals', 'groceries', 'it', 'marketing')))
+                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'it', 'marketing')))
                     if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
@@ -183,7 +188,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
             response = await call_next(request)
-            if path.startswith('/api/rentals'):
+            if path.startswith(('/api/rentals','/api/employees')):
                 response.headers.update(NO_STORE)
             return response
         finally:
@@ -259,7 +264,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         canonical = canonical_space(space)
         if identity:
             identity.authorize_department(request, canonical)
-        target = '/applications/' + {'global': 'general', 'hr': 'hr', 'it': 'rentals', 'marketing': 'groceries'}[canonical]
+        target = '/applications/' + {'global': 'general', 'hr': 'employees', 'it': 'rentals', 'marketing': 'groceries'}[canonical]
         if request.url.path != target:
             if request.url.query:
                 target += '?' + request.url.query
@@ -377,7 +382,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         path = f"/chat/{department}"
         payload = body.model_dump(exclude={"use_knowledge", "retrieval"})
         guidance = {
-            'hr': 'You are the HR App assistant for employee records, attendance, absences and payroll preparation, including nannies and other employees. No payroll calculator, payslip issuer, employment declaration or leave-approval tool is connected. Help prepare questions or drafts; never claim an action was submitted or completed.',
+            'hr': 'You are the My Employees assistant. The Employees and Monthly summary tabs manage employee identity, hourly rates, attendance and allowances. This conversation cannot read or modify those saved records. No payslip, statutory contribution, employment declaration, paid-leave calculation or payment tool is connected. Never claim a record was changed or payment made through this conversation.',
             'it': 'You are the My Rentals assistant for rental information, tenants, rent payments and receipt preparation. Rental records and monthly PDF receipts are managed in the Rentals & receipts tab, after the signed-in owner confirms full payment and enters its date. You cannot read or change those records from this conversation. No bank or document-sending tool is connected. Never claim payments were verified, records edited or documents issued or sent through this chat.',
             'marketing': 'You are the My Groceries assistant for household shopping lists and budgets. No retailer API, live price comparison, shared-list editor or ordering tool is connected. Never invent live prices, promotions or stock availability or claim an order was placed.',
         }.get(department, '')
@@ -445,6 +450,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
+    install_employees(app,identity,employees)
     install_rentals(app, identity, rentals, call_gateway)
     install_profiles(app,identity,profiles,ASSETS,PAGE_HEADERS)
     return app

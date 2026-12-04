@@ -1,0 +1,34 @@
+# My Employees
+
+Open `/applications/employees`. Existing `/applications/hr` APIs and conversation history remain compatible; the internal department and Cognito group stay `hr` / `work-hr`. No application keys or existing conversations are changed.
+
+## First use
+
+1. Open **My Employees → Employees → Add an employee**. Enter first name, last name, address, employment start date and a suggested or custom job type. New job types are retained in this workspace.
+2. The employee opens in **Monthly summary**. Expand **Hourly rates & history** and save the initial hourly rate in EUR, explicitly selecting **Net** or **Gross**, with an effective date covering the first shift.
+3. Select the month worked. Record a date, start/end times and unpaid break minutes, or an absence/leave date. Enter kilometres and the agreed rate, fixed allowances, or reimbursed expenses separately.
+4. Review the monthly totals and confirm the actual payment date only after payment. The application does not send money.
+
+Same-day shifts only: split overnight shifts over two calendar dates. Clock minutes minus unpaid breaks are paid at the applicable rate and rounded to the nearest cent per entry. Overlapping shifts, duplicate shifts and attendance conflicting with an absence/leave date are rejected. This tracker does not calculate DST adjustments, overtime, statutory contributions, paid-leave entitlements, tax exemptions, gross/net conversion or payslips. Absence and leave record a whole date and add no remuneration. EUR is the only supported currency initially. The selected month is the **month worked**, not the month money was received.
+
+## Rate history and corrections
+
+Rates are append-only and must take effect after previous rates and all recorded attendance. The gross/net basis is fixed by the initial rate. Each working-time entry stores the rate applicable to its date, its basis and calculated cents. A later rate increase does not recalculate past attendance. Set or check the initial rate before entering time: this first release does not offer a rate-history correction tool.
+
+Identity, time and allowance corrections require the current revision; stale concurrent edits fail rather than overwrite another member's changes. Record deletions are soft removals and retain an audit trail. Archiving an employee keeps their records and summaries but prevents new entries. Archive is not a permanent personal-data deletion workflow.
+
+Payment confirmation stores the monthly snapshot and its fingerprint. Changing/removing entries afterward marks that confirmation as out of date; reconciling and confirming the revised summary replaces it with an audited confirmation. Repeated confirmation of the same entries is rejected. Remuneration and allowances are displayed separately: no claim is made that their sum is an official net/gross salary.
+
+## Shared household or team
+
+Under **Members & sharing**, the workspace owner can rename the space, invite a verified email, revoke pending invitations or remove members. My Employees membership is **independent of My Rentals**: sharing rentals does not share salary or identity information. Each person still uses their own Cognito account and needs access to My Employees.
+
+Invitations appear within My Employees when the recipient signs in with the matching verified email; they expire after seven days. No email or new sign-in account is created. All accepted members can read and modify employee records and see remuneration. Only the owner manages membership. Removing a member revokes workspace access on the next request. Conversations remain private and the conversational assistant cannot read or edit employee records.
+
+## Storage and deployment
+
+Work's existing PostgreSQL database stores `work_employee_workspaces`, `work_employee_members`, `work_employee_invites`, `work_employee_types`, `work_employees`, `work_employee_rates`, `work_employee_records`, `work_employee_payments` and `work_employee_audit`. Startup creates these tables under a migration advisory lock. No additional AWS service or IAM permission is required.
+
+Every `/api/employees` endpoint requires a signed-in HR-authorized session. Workspace membership is checked on every read/write; the actor comes from that session, never a request body. Mutations use Work's existing CSRF protection. Workspace row locks serialize mutations and membership changes. Employee data stays server-side; the browser does not persist it in localStorage. Existing PostgreSQL backup/retention practices cover these tables too.
+
+GitHub CI uses isolated PostgreSQL to verify access boundaries, rate history, rounding, conflicts, archive retention, sharing and payment staleness. Production acceptance uses synthetic users/records only, removed afterward. No local application tests are required for deployment validation.
