@@ -23,6 +23,9 @@ members can share a workspace through accepted invitations, while keeping their
 own sign-in accounts and private conversations. Existing rental records are
 preserved and remain personal until the owner shares access. See the
 [rental receipt guide](docs/rental-receipts.md).
+The [template library and personal profile guide](docs/receipt-templates-profile.md)
+covers ready-to-use wording, reviewed template proposals, blank signature areas,
+private imported/drawn signatures and apartment-aware PDF filenames.
 [The rental dashboard and gross-income guide](docs/rental-income.md) explains the
 annual recorded-payment summary, historical entry and CSV export for preparation
 without calculating taxes. My Groceries currently offers

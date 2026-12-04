@@ -8,6 +8,7 @@ import re
 from string import Formatter
 from typing import Literal
 import time
+import unicodedata
 from uuid import uuid4
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
@@ -75,6 +76,7 @@ class LandlordInput(BaseModel):
     landlord_name: str = Field(min_length=1, max_length=250)
     landlord_address: str = Field(min_length=1, max_length=600)
     receipt_template: str = Field(min_length=1, max_length=8000)
+    signature_enabled: StrictBool = True
 
 
 class ReceiptInput(BaseModel):
@@ -98,7 +100,13 @@ def euros(cents):
     return f'{cents // 100:,}'.replace(',', ' ') + f',{cents % 100:02d} EUR'
 
 
-def document(snapshot, template, draft=False):
+def pdf_filename(label,month,identifier):
+    ascii_name=unicodedata.normalize('NFKD',str(label or '')).encode('ascii','ignore').decode().lower()
+    slug=re.sub(r'[^a-z0-9]+','-',ascii_name).strip('-')[:60].strip('-') or 'logement'
+    return f'quittance-{slug}-{month}-{str(identifier)[:8]}.pdf'
+
+
+def document(snapshot, template, draft=False, signature_png=None):
     """Deterministic escaped text, embedded fonts, no model-generated arithmetic."""
     from reportlab import __file__ as reportlab_file
     from reportlab.lib import colors
@@ -106,7 +114,7 @@ def document(snapshot, template, draft=False):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether, Image as PDFImage
     if 'ReceiptSans' not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont('ReceiptSans', str(Path(reportlab_file).parent / 'fonts/Vera.ttf')))
     values = {key: str(snapshot.get(key, '')) for key in FIELDS}
@@ -135,6 +143,15 @@ def document(snapshot, template, draft=False):
                                ('LEFTPADDING', (0, 0), (-1, -1), 10), ('TOPPADDING', (0, 0), (-1, -1), 8)]))
     story += [table, Spacer(1, 24), p(template.format_map(values)),
               Spacer(1, 12), p('Établie le ' + values['issued_on'] + '. Paiement intégral déclaré par le bailleur.', small)]
+    if snapshot.get('signature_enabled',True):
+        # A blank space, not an image or an electronic signature. Keep it together on one page.
+        block=[Spacer(1,8),p('Signature du bailleur',small)]
+        if signature_png:
+            signature=PDFImage(BytesIO(signature_png));scale=min(160/signature.imageWidth,44/signature.imageHeight)
+            signature.drawWidth=signature.imageWidth*scale;signature.drawHeight=signature.imageHeight*scale;signature.hAlign='LEFT'
+            block.append(signature)
+        else:block.append(Spacer(1,44))
+        story.append(KeepTogether(block))
     pdf.build(story)
     return stream.getvalue()
 
@@ -211,9 +228,12 @@ class Rentals:
                 ALTER TABLE work_rental_receipts ADD COLUMN IF NOT EXISTS issued_by UUID REFERENCES work_users(id) ON DELETE SET NULL;
                 INSERT INTO work_rental_workspaces SELECT id,'My rentals',EXTRACT(EPOCH FROM NOW())::bigint FROM work_users ON CONFLICT DO NOTHING;
                 INSERT INTO work_rental_members SELECT id,id,created_at FROM work_rental_workspaces ON CONFLICT DO NOTHING;
+                ALTER TABLE work_rental_profiles ADD COLUMN IF NOT EXISTS signature_enabled BOOLEAN NOT NULL DEFAULT true;
             ''')
             from .rental_income import initialize
             initialize(db)
+            from .receipt_templates import initialize as initialize_templates
+            initialize_templates(db)
 
     @staticmethod
     def actor(user):
@@ -325,18 +345,19 @@ class Rentals:
             user = self.scope(db, user)
             row = db.execute('SELECT * FROM work_rental_profiles WHERE user_id=%s', (user,)).fetchone()
             return dict(landlord_name=row['landlord_name'], landlord_address=row['landlord_address'],
-                        receipt_template=row['receipt_template'], example_name=row['example_name']) if row else dict(
-                            landlord_name='', landlord_address='', receipt_template=DEFAULT_TEMPLATE, example_name=None)
+                        receipt_template=row['receipt_template'], signature_enabled=row['signature_enabled'], example_name=row['example_name']) if row else dict(
+                            landlord_name='', landlord_address='', receipt_template=DEFAULT_TEMPLATE, signature_enabled=True, example_name=None)
 
     def save_profile(self, user, value):
         validate_template(value.receipt_template)
         actor = user
         with self.sessions.connect() as db:
             user = self.scope(db, actor)
-            db.execute('''INSERT INTO work_rental_profiles (user_id,landlord_name,landlord_address,receipt_template,updated_at)
-                VALUES (%s,%s,%s,%s,%s) ON CONFLICT (user_id) DO UPDATE SET landlord_name=EXCLUDED.landlord_name,
-                landlord_address=EXCLUDED.landlord_address,receipt_template=EXCLUDED.receipt_template,updated_at=EXCLUDED.updated_at''',
-                (user, value.landlord_name, value.landlord_address, value.receipt_template, int(time.time()*1000)))
+            db.execute('''INSERT INTO work_rental_profiles (user_id,landlord_name,landlord_address,receipt_template,updated_at,signature_enabled)
+                VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (user_id) DO UPDATE SET landlord_name=EXCLUDED.landlord_name,
+                landlord_address=EXCLUDED.landlord_address,receipt_template=EXCLUDED.receipt_template,
+                updated_at=EXCLUDED.updated_at,signature_enabled=EXCLUDED.signature_enabled''',
+                (user, value.landlord_name, value.landlord_address, value.receipt_template, int(time.time()*1000),value.signature_enabled))
         return self.profile(actor)
 
     def example(self, user, filename=None, text=None):
@@ -436,8 +457,15 @@ class Rentals:
                             issued_on=today().isoformat(), receipt_number=value.month + '-' + receipt_id[:8].upper(),
                             issued_by_user_id=actor.user_id, issued_by_name=issuer_name,
                             payment_confirmed_by_user_id=actor.user_id)
+            snapshot['signature_enabled']=profile['signature_enabled']
+            signature_png=None
+            if profile['signature_enabled']:
+                signature=db.execute('SELECT image_png FROM work_user_signatures WHERE user_id=%s AND use_for_receipts FOR SHARE',(actor.user_id,)).fetchone()
+                if signature:signature_png=bytes(signature['image_png'])
+            snapshot['signature_user_id']=actor.user_id if signature_png else None
+            snapshot['signature_kind']='saved_image' if signature_png else 'blank'
             validate_template(profile['receipt_template'])
-            pdf = document(snapshot, profile['receipt_template'], draft=not persist)
+            pdf = document(snapshot, profile['receipt_template'], draft=not persist,signature_png=signature_png)
             if not persist:
                 return pdf
             db.execute('''INSERT INTO work_rental_receipts (id,user_id,property_id,month,paid_on,snapshot,pdf,created_at,issued_by)
@@ -458,10 +486,11 @@ class Rentals:
                          property_name=row['snapshot']['property_name'], total_cents=row['snapshot']['total_cents'],
                          issued_by=row['snapshot'].get('issued_by_name', 'Not recorded (earlier receipt)')) for row in rows]
 
-    def download(self, user, identifier):
+    def download(self, user, identifier, with_filename=False):
         with self.sessions.connect() as db:
             user = self.scope(db, user)
-            row = db.execute('SELECT pdf,month FROM work_rental_receipts WHERE id=%s AND user_id=%s', (identifier, user)).fetchone()
+            row = db.execute("SELECT pdf,month,snapshot->>'property_name' AS label FROM work_rental_receipts WHERE id=%s AND user_id=%s", (identifier, user)).fetchone()
             if not row:
                 raise ConversationError(404, 'Receipt not found')
-            return bytes(row['pdf']), row['month']
+            result=(bytes(row['pdf']),row['month'])
+            return (*result,pdf_filename(row['label'],row['month'],identifier)) if with_filename else result

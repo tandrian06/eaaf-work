@@ -22,6 +22,7 @@ from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
 from .rentals import Rentals
 from .rental_routes import install as install_rentals
+from .profiles import Profiles,install as install_profiles
 
 ASSETS = Path(__file__).resolve().parents[1] / "chat"
 KNOWLEDGE = ASSETS.parent / "config" / "knowledge.yaml"
@@ -30,7 +31,7 @@ PAGE_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; "
-        "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        "connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     ),
     "Referrer-Policy": "no-referrer",
 }
@@ -115,6 +116,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     identity = Identity(identity_settings or IdentitySettings.from_env(), session_store, oidc_transport) if enabled else None
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
+    profiles=Profiles(identity.store) if identity and hasattr(identity.store,'connect') else None
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.identity = identity
@@ -128,6 +130,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             try:
                 await identity.initialize()
                 await run_in_threadpool(conversations.initialize)
+                if profiles:
+                    await run_in_threadpool(profiles.initialize)
                 if rentals:
                     await run_in_threadpool(rentals.initialize)
             except Exception:
@@ -168,7 +172,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    pages = ('/', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'rentals', 'groceries', 'it', 'marketing')))
+                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'rentals', 'groceries', 'it', 'marketing')))
                     if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
@@ -442,6 +446,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
     install_rentals(app, identity, rentals, call_gateway)
+    install_profiles(app,identity,profiles,ASSETS,PAGE_HEADERS)
     return app
 
 

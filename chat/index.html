@@ -19,7 +19,7 @@
 <main class="application-main">
   <header class="application-header"><div><p class="eyebrow">Your workspace</p><h1 id="page-title">My assistant</h1></div><div class="header-actions">
     <details class="settings-popover"><summary>⚙ Settings</summary><section class="settings" aria-label="Settings"><h2 id="access-title">Settings</h2><div id="application-key-control" hidden><label for="application-key">Access key</label><input id="application-key" type="password" autocomplete="off" placeholder="Your application key"></div><label for="model">Assistant</label><select id="model" disabled></select><div id="retrieval-control" hidden><label for="retrieval">Find information</label><select id="retrieval"><option value="keyword">Match words</option><option value="semantic">Match meaning · OpenAI</option></select><p class="muted">Meaning-based search uses OpenAI to find relevant passages.</p></div><p class="muted">Changing these choices starts a new conversation.</p></section></details>
-    <div id="account-control" class="account-control" hidden><span id="account-name"></span><button id="sign-out" class="text-button" type="button">Sign out</button></div>
+    <div id="account-control" class="account-control" hidden><span id="account-name"></span><a class="text-button" href="/profile">My profile</a><button id="sign-out" class="text-button" type="button">Sign out</button></div>
   </div></header>
   <div class="application-tabs"><span class="active-tab">Conversations</span><span id="app-description" class="muted">Think, write and get things done.</span></div>
   <section class="conversation-area" aria-label="Conversation">
