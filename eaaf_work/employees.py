@@ -311,7 +311,7 @@ class Employees:
     def payment(self,user,identifier,month,value):
         with self.sessions.connect() as db:
             workspace=self.lock(db,user);summary=self.summary(db,workspace,identifier,month)
-            if not summary['time_entries'] and not summary['allowances']:raise ConversationError(409,'Record time or allowances first')
+            if summary['remuneration_cents']+summary['allowances_cents']<=0:raise ConversationError(409,'Record positive remuneration or allowances before confirming payment')
             if summary['fingerprint']!=value.fingerprint:raise ConversationError(409,'Summary changed. Reload before confirming payment')
             if summary['payment'] and summary['payment']['matches_current_summary']:raise ConversationError(409,'Payment already recorded for this summary')
             old=db.execute('SELECT snapshot FROM work_employee_payments WHERE employee_id=%s AND month=%s',(identifier,month)).fetchone()
