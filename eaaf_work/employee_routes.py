@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse,Response
 from pydantic import Field,StrictInt
 from starlette.concurrency import run_in_threadpool
 from .identity import NO_STORE
-from .employees import EmployeeActor,EmployeeInput,RateInput,EntryInput,AllowanceInput,PaymentInput,Input
+from .employees import EmployeeActor,EmployeeInput,RateInput,EntryInput,AllowanceInput,PaymentInput,Input,ScheduleInput,CalendarInput
 from .rental_routes import WorkspaceName,InvitationInput
 
 class EmployeeEdit(EmployeeInput):
@@ -54,13 +54,19 @@ def install(app,identity,employees):
         user=actor(request);return await call(employees.save_employee,user,body)
     @app.put('/api/employees/records/{identifier}')
     async def edit(identifier:UUID,body:EmployeeEdit,request:Request):
-        user=actor(request);value=EmployeeInput(**body.model_dump(exclude={'revision'}));return await call(employees.save_employee,user,value,identifier,body.revision)
+        user=actor(request);value=EmployeeInput(**body.model_dump(exclude={'revision'},exclude_unset=True));return await call(employees.save_employee,user,value,identifier,body.revision)
     @app.delete('/api/employees/records/{identifier}')
     async def archive(identifier:UUID,request:Request,revision:int=Query(ge=0)):
         user=actor(request);await run_in_threadpool(employees.archive,user,identifier,revision);return Response(status_code=204,headers=NO_STORE)
     @app.post('/api/employees/records/{identifier}/rates')
     async def rate(identifier:UUID,body:RateInput,request:Request):
         user=actor(request);await run_in_threadpool(employees.rate,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
+    @app.put('/api/employees/records/{identifier}/schedule')
+    async def schedule(identifier:UUID,body:ScheduleInput,request:Request):
+        user=actor(request);await run_in_threadpool(employees.schedule,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
+    @app.put('/api/employees/records/{identifier}/calendar')
+    async def calendar(identifier:UUID,body:CalendarInput,request:Request):
+        user=actor(request);await run_in_threadpool(employees.calendar,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
     @app.post('/api/employees/records/{identifier}/time')
     async def time_add(identifier:UUID,body:EntryInput,request:Request):
         user=actor(request);return await call(employees.save_record,user,identifier,body,'time')
