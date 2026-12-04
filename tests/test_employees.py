@@ -74,3 +74,15 @@ def test_employee_record_mutation_is_scoped_and_archive_keeps_history(rental_bro
     sign_in(['work-hr'])
     assert c.put(base,headers=HEADERS,json=dict(EMPLOYEE,revision=2)).status_code==404
     assert c.get(base+'/summary?month=2024-01').status_code==404
+
+def test_employee_rounding_and_future_or_missing_rates_are_explicit(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    minute=dict(SHIFT,end='09:01',break_minutes=0)
+    assert c.post(base+'/time',headers=HEADERS,json=minute).status_code==200
+    assert c.get(base+'/summary?month=2024-01').json()['remuneration_cents']==21
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(day=SHIFT['day'],kind='kilometres',quantity='0.25',unit_cents=42,note='Rounding')).status_code==200
+    assert c.get(base+'/summary?month=2024-01').json()['allowances_cents']==11
+    assert c.post(base+'/time',headers=HEADERS,json=dict(SHIFT,day='2099-01-01')).status_code==422
+    assert c.post(base+'/rates',headers=HEADERS,json=dict(RATE,effective_on='2024-02-01',hourly_cents=True)).status_code==422
+    second=c.post('/api/employees/records',headers=HEADERS,json=dict(EMPLOYEE,first_name='Other')).json()['id']
+    assert c.post('/api/employees/records/'+second+'/time',headers=HEADERS,json=SHIFT).status_code==422

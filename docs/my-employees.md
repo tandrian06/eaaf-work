@@ -32,3 +32,22 @@ Work's existing PostgreSQL database stores `work_employee_workspaces`, `work_emp
 Every `/api/employees` endpoint requires a signed-in HR-authorized session. Workspace membership is checked on every read/write; the actor comes from that session, never a request body. Mutations use Work's existing CSRF protection. Workspace row locks serialize mutations and membership changes. Employee data stays server-side; the browser does not persist it in localStorage. Existing PostgreSQL backup/retention practices cover these tables too.
 
 GitHub CI uses isolated PostgreSQL to verify access boundaries, rate history, rounding, conflicts, archive retention, sharing and payment staleness. Production acceptance uses synthetic users/records only, removed afterward. No local application tests are required for deployment validation.
+
+## Data flow
+
+```mermaid
+flowchart LR
+    U[Signed-in user] --> W[My Employees]
+    W --> A[Work API: HR access and workspace membership]
+    A --> E[Employee identity and job types]
+    A --> R[Append-only hourly rates]
+    A --> T[Attendance and allowance entries]
+    E --> M[Monthly remuneration summary]
+    R --> T
+    T --> M
+    M --> P[Payment confirmation snapshot]
+    A --> DB[(Work PostgreSQL)]
+    W -. Private conversations .-> C[EAAF Core Gateway]
+```
+
+Saved employee records are not sent to Core or a model provider. A user can still choose to type information into their private conversation; normal provider disclosure rules then apply.
