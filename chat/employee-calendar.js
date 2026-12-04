@@ -30,7 +30,8 @@
   }
   function presence(month,entries){return Object.fromEntries(monthDays(month,entries).days.filter(d=>d.kind==='work').map(d=>[d.date,d.minutes]));}
   function samePresence(a,b){const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(key=>a[key]===b[key]);}
-  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence};
+  function applyUsualHours(days,hours){const minutes=hoursToMinutes(hours);return Object.fromEntries(Object.keys(days).map(day=>[day,minutes]));}
+  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.EmployeeCalendar=api;
 })(globalThis);

@@ -31,3 +31,12 @@ test('Usual daily hours, specific-day overrides and deselection do not recalcula
   days['2026-11-03']=hoursToMinutes('6.5');assert.equal(days['2026-11-02'],300);assert.equal(days['2026-11-03'],390);
   assert.equal(samePresence(original,days),false);delete days['2026-11-03'];assert.equal(samePresence(original,days),true);
 });
+test('Applying usual hours replaces selected-day exceptions without selecting new dates or mutating saved values',()=>{
+  const {applyUsualHours}=require('../chat/employee-calendar.js');
+  const saved={'2026-11-02':480,'2026-11-03':300};
+  const draft=applyUsualHours(saved,'7.5');
+  assert.deepEqual(draft,{'2026-11-02':450,'2026-11-03':450});
+  assert.equal(Object.values(draft).reduce((a,b)=>a+b,0),900);
+  assert.deepEqual(saved,{'2026-11-02':480,'2026-11-03':300});
+  assert.deepEqual(applyUsualHours({},'8'),{});assert.throws(()=>applyUsualHours(saved,'25'));
+});
