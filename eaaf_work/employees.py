@@ -43,6 +43,10 @@ class RateInput(Input):
     effective_on: date
     hourly_cents: StrictInt=Field(ge=1,le=1000000)
     basis: Literal['gross','net']
+class RateCorrectionInput(Input):
+    hourly_cents: StrictInt=Field(ge=1,le=1000000)
+    basis: Literal['gross','net']
+    revision: StrictInt=Field(ge=0)
 class EntryInput(Input):
     day: date
     kind: Literal['work','absence','leave']
@@ -65,7 +69,8 @@ class EntryInput(Input):
         elif self.start or self.end or self.break_minutes or self.duration_minutes:raise ValueError('Absence and leave use a date only; they do not calculate pay')
         return self
 class AllowanceInput(Input):
-    day: date
+    day: date | None=None
+    month: str | None=Field(default=None,pattern=r'^20\d{2}-(0[1-9]|1[0-2])$')
     kind: Literal['kilometres','fixed','expense']
     quantity: Decimal=Field(gt=0,le=100000,decimal_places=2)
     unit_cents: StrictInt=Field(ge=1,le=100000000)
@@ -73,7 +78,9 @@ class AllowanceInput(Input):
     revision: StrictInt=Field(default=0,ge=0)
     @model_validator(mode='after')
     def validate_amount(self):
-        if self.day>today():raise ValueError('Enter the actual expense date')
+        if (self.day is None)==(self.month is None):raise ValueError('Choose either a monthly expense or a dated expense')
+        if self.day and self.day>today():raise ValueError('Enter the actual expense date')
+        if self.month and self.month>today().strftime('%Y-%m'):raise ValueError('Choose a past or current expense month')
         if self.kind!='kilometres' and self.quantity!=1:raise ValueError('Fixed allowances and expenses use quantity 1')
         return self
 class PaymentInput(Input):
@@ -103,6 +110,7 @@ class Employees:
                 CREATE TABLE IF NOT EXISTS work_employees (id UUID PRIMARY KEY,workspace_id UUID NOT NULL REFERENCES work_employee_workspaces(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,data JSONB NOT NULL,active BOOLEAN NOT NULL DEFAULT true,revision BIGINT NOT NULL DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS work_employees_workspace ON work_employees(workspace_id);
                 CREATE TABLE IF NOT EXISTS work_employee_rates (id UUID PRIMARY KEY,employee_id UUID NOT NULL REFERENCES work_employees(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,effective_on DATE NOT NULL,hourly_cents INTEGER NOT NULL CHECK(hourly_cents>0),basis TEXT NOT NULL CHECK(basis IN ('gross','net')),created_by UUID REFERENCES work_users(id) ON DELETE SET NULL,UNIQUE(employee_id,effective_on));
+                ALTER TABLE work_employee_rates ADD COLUMN IF NOT EXISTS revision BIGINT NOT NULL DEFAULT 0;
                 CREATE TABLE IF NOT EXISTS work_employee_records (id UUID PRIMARY KEY,employee_id UUID NOT NULL REFERENCES work_employees(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,category TEXT NOT NULL CHECK(category IN ('time','allowance')),data JSONB NOT NULL,revision BIGINT NOT NULL DEFAULT 0,active BOOLEAN NOT NULL DEFAULT true,created_by UUID REFERENCES work_users(id) ON DELETE SET NULL,updated_by UUID REFERENCES work_users(id) ON DELETE SET NULL);
                 CREATE INDEX IF NOT EXISTS work_employee_records_employee ON work_employee_records(employee_id);
                 CREATE TABLE IF NOT EXISTS work_employee_payments (employee_id UUID NOT NULL REFERENCES work_employees(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,month TEXT NOT NULL,paid_on DATE NOT NULL,snapshot JSONB NOT NULL,fingerprint TEXT NOT NULL,recorded_by UUID REFERENCES work_users(id) ON DELETE SET NULL,PRIMARY KEY(employee_id,month));
@@ -244,7 +252,8 @@ class Employees:
                 # Identity corrections do not change attendance or the immutable rate history.
                 first=db.execute("SELECT min(data->>'day') AS day FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['day']
                 rate=db.execute('SELECT min(effective_on) AS day FROM work_employee_rates WHERE employee_id=%s',(identifier,)).fetchone()['day']
-                if (first and data['start_date']>first) or (rate and value.start_date>rate):raise ConversationError(409,'Start date cannot follow recorded time or an existing rate')
+                first_month=db.execute("SELECT min(data->>'month') AS month FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['month']
+                if (first and data['start_date']>first) or (rate and value.start_date>rate) or (first_month and data['start_date'][:7]>first_month):raise ConversationError(409,'Start date cannot follow recorded time, expenses or an existing rate')
                 self.audit(db,user,workspace,'edit_employee',identifier,old['data'])
                 db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
             else:
@@ -267,17 +276,24 @@ class Employees:
             if value.effective_on<date.fromisoformat(employee['data']['start_date']):raise ConversationError(422,'Rate cannot start before employment')
             if (latest and value.effective_on<=latest) or (recorded and value.effective_on.isoformat()<=recorded):
                 raise ConversationError(409,'New rates must start after existing rates and recorded attendance. Earlier rates remain unchanged')
-            if latest:
-                basis=db.execute('SELECT basis FROM work_employee_rates WHERE employee_id=%s LIMIT 1',(identifier,)).fetchone()['basis']
-                if value.basis!=basis:raise ConversationError(409,'Keep the same gross/net basis for this employee; no conversion is calculated')
-            db.execute('INSERT INTO work_employee_rates VALUES (%s,%s,%s,%s,%s,%s)',(str(uuid4()),identifier,value.effective_on,value.hourly_cents,value.basis,self.actor(user).user_id))
+            db.execute('INSERT INTO work_employee_rates (id,employee_id,effective_on,hourly_cents,basis,created_by) VALUES (%s,%s,%s,%s,%s,%s)',(str(uuid4()),identifier,value.effective_on,value.hourly_cents,value.basis,self.actor(user).user_id))
             self.audit(db,user,workspace,'add_rate',identifier)
+
+    def correct_rate(self,user,identifier,rate_id,value):
+        with self.sessions.connect() as db:
+            workspace=self.lock(db,user);self.employee(db,workspace,identifier,True)
+            row=db.execute('SELECT * FROM work_employee_rates WHERE id=%s AND employee_id=%s',(rate_id,identifier)).fetchone()
+            if not row:raise ConversationError(404,'Hourly rate not found')
+            if row['revision']!=value.revision:raise ConversationError(409,'Hourly rate changed. Reload before correcting')
+            self.audit(db,user,workspace,'correct_hourly_rate',str(rate_id),dict(effective_on=row['effective_on'].isoformat(),hourly_cents=row['hourly_cents'],basis=row['basis'],revision=row['revision']))
+            db.execute('UPDATE work_employee_rates SET hourly_cents=%s,basis=%s,revision=revision+1 WHERE id=%s',(value.hourly_cents,value.basis,rate_id))
 
     def save_record(self,user,identifier,value,category,record_id=None):
         with self.sessions.connect() as db:
             workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
-            if value.day<date.fromisoformat(employee['data']['start_date']):raise ConversationError(422,'Date precedes employment start')
-            data=value.model_dump(mode='json',exclude={'revision'});old=None
+            if value.day and value.day<date.fromisoformat(employee['data']['start_date']):raise ConversationError(422,'Date precedes employment start')
+            if category=='allowance' and value.month and value.month<employee['data']['start_date'][:7]:raise ConversationError(422,'Expense month precedes employment start')
+            data=value.model_dump(mode='json',exclude={'revision'},exclude_none=True);old=None
             if record_id:
                 old=db.execute('SELECT * FROM work_employee_records WHERE id=%s AND employee_id=%s AND category=%s AND active',(record_id,identifier,category)).fetchone()
                 if not old:raise ConversationError(404,'Entry not found')
@@ -352,15 +368,19 @@ class Employees:
 
     def summary(self,db,workspace,identifier,month):
         employee=self.employee(db,workspace,identifier)
-        records=db.execute("SELECT * FROM work_employee_records WHERE employee_id=%s AND active AND left(data->>'day',7)=%s ORDER BY data->>'day',id",(identifier,month)).fetchall()
-        rates=db.execute('SELECT effective_on,hourly_cents,basis FROM work_employee_rates WHERE employee_id=%s ORDER BY effective_on',(identifier,)).fetchall()
+        records=db.execute("SELECT * FROM work_employee_records WHERE employee_id=%s AND active AND COALESCE(data->>'month',left(data->>'day',7))=%s ORDER BY COALESCE(data->>'day',data->>'month'),id",(identifier,month)).fetchall()
+        rates=db.execute('SELECT id,effective_on,hourly_cents,basis,revision FROM work_employee_rates WHERE employee_id=%s ORDER BY effective_on',(identifier,)).fetchall()
         time_records=[serialize(x) for x in records if x['category']=='time'];allowances=[serialize(x) for x in records if x['category']=='allowance']
+        by_basis={basis:sum(x['amount_cents'] for x in time_records if x.get('basis')==basis) for basis in ('net','gross')}
+        used={x['basis'] for x in time_records if x['kind']=='work'}
+        applicable=[x for x in rates if x['effective_on'].isoformat()[:7]<=month]
+        basis=next(iter(used)) if len(used)==1 else 'mixed' if used else applicable[-1]['basis'] if applicable else None
         fingerprint=hashlib.sha256(json.dumps([(str(x['id']),x['revision'],x['data']) for x in records],sort_keys=True).encode()).hexdigest()
         payment=db.execute('SELECT paid_on,fingerprint FROM work_employee_payments WHERE employee_id=%s AND month=%s',(identifier,month)).fetchone()
         return dict(employee=serialize(employee),month=month,currency='EUR',time_entries=time_records,allowances=allowances,
-            rates=[dict(effective_on=x['effective_on'].isoformat(),hourly_cents=x['hourly_cents'],basis=x['basis']) for x in rates],
+            rates=[dict(id=str(x['id']),effective_on=x['effective_on'].isoformat(),hourly_cents=x['hourly_cents'],basis=x['basis'],revision=x['revision']) for x in rates],
             minutes=sum(x['minutes'] for x in time_records),remuneration_cents=sum(x['amount_cents'] for x in time_records),
-            allowances_cents=sum(x['amount_cents'] for x in allowances),basis=rates[0]['basis'] if rates else None,
+            allowances_cents=sum(x['amount_cents'] for x in allowances),basis=basis,remuneration_by_basis=by_basis,
             absence_days=sum(x['kind']=='absence' for x in time_records),leave_days=sum(x['kind']=='leave' for x in time_records),
             fingerprint=fingerprint,payment=None if not payment else dict(paid_on=payment['paid_on'].isoformat(),matches_current_summary=payment['fingerprint']==fingerprint))
 

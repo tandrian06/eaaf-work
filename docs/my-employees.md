@@ -14,7 +14,7 @@ Same-day shifts only: split overnight shifts over two calendar dates. Clock minu
 
 ## Rate history and corrections
 
-Rates are append-only and must take effect after previous rates and all recorded attendance. The gross/net basis is fixed by the initial rate. Each working-time entry stores the rate applicable to its date, its basis and calculated cents. A later rate increase does not recalculate past attendance. Set or check the initial rate before entering time: this first release does not offer a rate-history correction tool.
+New rates must take effect after previous rates and all recorded attendance. Gross or Net is freely selectable; no conversion is calculated. Each working-time entry stores the rate applicable to its date, its basis and calculated cents. A later rate increase does not recalculate past attendance. The hourly-rate editor opens the rate applicable to the selected month. You can correct its amount or Gross/Net basis, with a revision check and audit trail, or add a new effective date. A correction does not recalculate or relabel saved attendance. Only newly recorded or explicitly corrected working-time entries use the changed rate. If a month contains both bases, its Net and Gross remuneration totals are shown separately.
 
 Identity, time and allowance corrections require the current revision; stale concurrent edits fail rather than overwrite another member's changes. Record deletions are soft removals and retain an audit trail. Archiving an employee keeps their records and summaries but prevents new entries. Archive is not a permanent personal-data deletion workflow.
 
@@ -60,3 +60,9 @@ The calendar uses Monday-first weeks and date-only values, including leap years,
 Usual daily hours are saved per employee, with a default of 8 hours initially. Changing this setting affects new selections only. Existing attendance and specific-day overrides retain their durations. Durations use whole minutes, up to 24 hours per date; for example, 7.5 hours means 7 h 30.
 
 Selections are drafts until **Save attendance**. The footer shows selected presence days, total hours and whether there are unsaved changes. Navigating away from the month or leaving the page warns before discarding a draft. The save compares the monthly fingerprint to reject concurrent changes. It updates only changed working-time dates, preserves unchanged shift IDs, rates and amounts, and leaves allowances, absences and leave untouched. Changed working-time dates replace detailed shifts with one daily-duration entry; previous entries are soft-removed with an audit trail. The server applies the hourly rate effective on each selected date. A missing rate or conflicting absence rejects the whole update. Saved payment confirmations become out of date if working-time records change.
+
+## Monthly expenses
+
+**Record an allowance or expense → Applies to → Whole month** records a global amount for that employee and month, without inventing a day. Choose **Specific day** for a dated expense. Kilometre allowances, fixed allowances and reimbursements support either scope; monthly kilometre entries use the total distance for the month. Expense and fixed amounts use quantity 1.
+
+Monthly expenses are included once in the selected month’s allowance total, not copied onto each presence day or shown as a day-specific calendar marker. Editing can move an expense between months or change it to a dated entry; revision checks prevent stale overwrites. Future months and periods before employment are rejected. Calendar saves preserve monthly expenses just like dated ones. Expense changes make a previous payment confirmation out of date.

@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse,Response
 from pydantic import Field,StrictInt
 from starlette.concurrency import run_in_threadpool
 from .identity import NO_STORE
-from .employees import EmployeeActor,EmployeeInput,RateInput,EntryInput,AllowanceInput,PaymentInput,Input,ScheduleInput,CalendarInput
+from .employees import EmployeeActor,EmployeeInput,RateInput,RateCorrectionInput,EntryInput,AllowanceInput,PaymentInput,Input,ScheduleInput,CalendarInput
 from .rental_routes import WorkspaceName,InvitationInput
 
 class EmployeeEdit(EmployeeInput):
@@ -61,6 +61,9 @@ def install(app,identity,employees):
     @app.post('/api/employees/records/{identifier}/rates')
     async def rate(identifier:UUID,body:RateInput,request:Request):
         user=actor(request);await run_in_threadpool(employees.rate,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
+    @app.put('/api/employees/records/{identifier}/rates/{rate_id}')
+    async def correct_rate(identifier:UUID,rate_id:UUID,body:RateCorrectionInput,request:Request):
+        user=actor(request);await run_in_threadpool(employees.correct_rate,user,identifier,rate_id,body);return Response(status_code=204,headers=NO_STORE)
     @app.put('/api/employees/records/{identifier}/schedule')
     async def schedule(identifier:UUID,body:ScheduleInput,request:Request):
         user=actor(request);await run_in_threadpool(employees.schedule,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
