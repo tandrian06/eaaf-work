@@ -45,7 +45,8 @@
       const error = await response.json().catch(() => ({}));
       throw new Error(typeof error.detail === 'string' ? error.detail : 'Please check the entered information and try again.');
     }
-    return pdf ? response.blob() : response.status === 204 ? null : response.json();
+    if(pdf){const blob=await response.blob();const name=response.headers.get('content-disposition')?.match(/filename="([^"]+)"/);if(name)blob.downloadName=name[1];return blob;}
+    return response.status === 204 ? null : response.json();
   }
   async function action(run) {
     if (busy) return; busy = true;
@@ -59,7 +60,7 @@
   }
   function element(tag, text, cls) { const e=document.createElement(tag); if(text !== undefined) e.textContent=text; if(cls) e.className=cls; return e; }
   function button(text, fn) { const e=element('button',text);e.type='button';e.addEventListener('click',fn);return e; }
-  function saveBlob(blob, name) { const url=URL.createObjectURL(blob);const a=element('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000); }
+  function saveBlob(blob, name) { const url=URL.createObjectURL(blob);const a=element('a');a.href=url;a.download=blob.downloadName || name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000); }
   function cents(value) { const normalized=value.trim().replace(',','.'); if(!/^\d{1,7}(\.\d{1,2})?$/.test(normalized)) throw new Error('Enter a positive amount with at most two decimal places.'); const [whole,fraction='']=normalized.split('.'); return Number(whole)*100+Number(fraction.padEnd(2,'0')); }
   function openEditor(property) {
     editId=property?.id || null;const form=query('#rental-property-form');form.reset();
@@ -67,6 +68,24 @@
     if(property){for(const key of ['label','address','tenant_name']) form.elements[key].value=property[key];form.elements.rent.value=(property.rent_cents/100).toFixed(2);form.elements.charges.value=(property.charges_cents/100).toFixed(2);}
     form.elements.country_code.value=property?.country_code || '';form.elements.rental_type.value=property?.rental_type || 'unspecified';form.elements.tax_regime.value=property?.tax_regime || 'unspecified';
     query('#rental-editor').hidden=false;form.elements.label.focus();
+  }
+  async function refreshLibrary(){
+    const library=await api('/template-library');const list=query('#receipt-template-list');list.replaceChildren();
+    for(const template of library.templates){const card=element('article',undefined,'rental-card');card.append(element('h3',template.title),element('p',template.description,'muted'));
+      const details=element('details');details.append(element('summary','Preview wording'),element('pre',template.content,'receipt-template-text'));card.append(details);
+      card.append(button('Use this template',()=>{const form=query('#landlord-form');form.elements.receipt_template.value=template.content;form.elements.signature_enabled.checked=template.signature_enabled;query('#landlord-details').open=true;form.querySelector('details').open=true;note('Template copied for review. Save landlord & template to apply it to future receipts.');form.scrollIntoView({block:'center',behavior:'smooth'});}));list.append(card);
+    }
+    query('#receipt-proposal-controls').hidden=!library.can_propose;
+    const own=query('#receipt-own-proposals');own.replaceChildren();for(const proposal of library.proposals)own.append(element('p',proposal.title+' · '+proposal.status,'muted'));
+    query('#receipt-review-controls').hidden=!library.can_review;
+    const queue=query('#receipt-review-list');queue.replaceChildren();
+    for(const proposal of library.review_queue){const card=element('article',undefined,'rental-card');card.append(element('h3',proposal.title+' · '+proposal.status),element('p',proposal.description),element('pre',proposal.content,'receipt-template-text'),element('p',proposal.signature_enabled?'Includes blank signature area':'No signature area','muted'));
+      const controls=element('div',undefined,'rental-actions');
+      if(proposal.status==='pending'){const checked=element('input');checked.type='checkbox';const label=element('label',undefined,'rental-check');label.append(checked,element('span','I reviewed all text and confirm it contains no personal data or signature.'));card.append(label);
+        controls.append(button('Publish generic template',()=>{if(!checked.checked){note('Review and confirm the full proposal before publishing.',true);return;}action(async()=>{await api('/template-library/proposals/'+proposal.id+'/review','POST',{decision:'publish',no_personal_data_confirmed:true});await refreshLibrary();note('Generic template published in the library.');});}),button('Reject',()=>action(async()=>{await api('/template-library/proposals/'+proposal.id+'/review','POST',{decision:'reject'});await refreshLibrary();note('Proposal rejected.');})));
+      }else controls.append(button('Withdraw from library',()=>{if(confirm('Withdraw this template? Previously saved workspace copies and issued receipts remain unchanged.'))action(async()=>{await api('/template-library/proposals/'+proposal.id+'/review','POST',{decision:'withdraw'});await refreshLibrary();note('Template withdrawn.');});}));
+      card.append(controls);queue.append(card);
+    }
   }
   function openIncome(entry) {
     paymentEdit=entry || null;const form=query('#income-form');form.reset();
@@ -144,6 +163,7 @@
     for(const invitation of sharing.invitations){const row=element('div',undefined,'rental-receipt-row');row.append(element('p',invitation.email+' · Pending'),button('Cancel invitation',()=>action(async()=>{await api('/sharing/invitations/'+invitation.id,'DELETE');await refresh();note('Invitation cancelled.');})));pending.append(row);}
     data=await api('');const f=query('#landlord-form');
     for(const key of ['landlord_name','landlord_address','receipt_template']) f.elements[key].value=data.profile[key];
+    f.elements.signature_enabled.checked=data.profile.signature_enabled!==false;
     query('#landlord-details').open=!data.profile.landlord_name;
     query('#rental-fields').textContent='Available fields: '+data.template_fields.map(x=>'{'+x+'}').join(' ');
     query('#rental-example-name').textContent=data.profile.example_name ? 'Saved example: '+data.profile.example_name : 'No example saved. The standard template is ready to use.';
@@ -168,7 +188,7 @@
     const history=query('#rental-receipts');history.replaceChildren();
     if(!data.receipts.length)history.append(element('p','Your generated receipts will appear here.','muted'));
     for(const receipt of data.receipts){const row=element('div',undefined,'rental-receipt-row');const title=element('div');title.append(element('p',receipt.property_name+' · '+receipt.month),element('small',money(receipt.total_cents)+' · Paid '+receipt.paid_on+' · Generated by '+receipt.issued_by));row.append(title,button('Download PDF',()=>action(async()=>{saveBlob(await api('/receipts/'+receipt.id+'/pdf','GET',null,true),'quittance-'+receipt.month+'.pdf');note('Saved receipt downloaded.');})));history.append(row);}
-    await refreshIncome();showView(activeView);
+    await refreshIncome();await refreshLibrary();showView(activeView);
   }
   try {
     const html=await fetch('/assets/rentals-panel.html',{cache:'no-store'});if(!html.ok)throw new Error('Rental workspace unavailable');section.innerHTML=await html.text();
@@ -188,7 +208,9 @@
     query('#rental-invite-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{await api('/sharing/invitations','POST',{email:event.target.elements.email.value});event.target.reset();await refresh();query('#rental-sharing').open=true;note('Invitation created. The recipient can accept it in My Rentals after signing in.');});});
     query('#rental-add').addEventListener('click',()=>openEditor());
     query('#rental-cancel-edit').addEventListener('click',()=>{query('#rental-editor').hidden=true;});
-    query('#landlord-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{const f=event.target;await api('/profile','PUT',Object.fromEntries(['landlord_name','landlord_address','receipt_template'].map(k=>[k,f.elements[k].value])));await refresh();note('Landlord and template saved.');});});
+    query('#receipt-copy-draft').addEventListener('click',()=>{const proposal=query('#receipt-proposal-form');const current=query('#landlord-form');proposal.elements.content.value=current.elements.receipt_template.value;proposal.elements.signature_enabled.checked=current.elements.signature_enabled.checked;proposal.elements.no_personal_data_confirmed.checked=false;note('Review this proposal and replace every remaining personal detail with placeholders before submitting.');});
+    query('#receipt-proposal-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{const f=event.target;await api('/template-library/proposals','POST',{title:f.elements.title.value,description:f.elements.description.value,content:f.elements.content.value,signature_enabled:f.elements.signature_enabled.checked,no_personal_data_confirmed:f.elements.no_personal_data_confirmed.checked});f.reset();await refreshLibrary();query('#receipt-library').open=true;note('Proposal saved for Work administrator review. It is not published yet.');});});
+    query('#landlord-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{const f=event.target;await api('/profile','PUT',Object.fromEntries(['landlord_name','landlord_address','receipt_template'].map(k=>[k,f.elements[k].value]).concat([['signature_enabled',f.elements.signature_enabled.checked]])));await refresh();note('Landlord and template saved.');});});
     query('#rental-property-form').addEventListener('submit',event=>{event.preventDefault();action(async()=>{const f=event.target;const value={label:f.elements.label.value,address:f.elements.address.value,tenant_name:f.elements.tenant_name.value,rent_cents:cents(f.elements.rent.value),charges_cents:cents(f.elements.charges.value),country_code:f.elements.country_code.value,rental_type:f.elements.rental_type.value,tax_regime:f.elements.tax_regime.value};await api('/properties'+(editId ? '/'+editId : ''),editId ? 'PUT' : 'POST',value);query('#rental-editor').hidden=true;await refresh();note('Rental saved.');});});
     query('#rental-example-upload').addEventListener('click',()=>action(async()=>{const file=query('#rental-example-file').files[0];if(!file||file.size>2*1024*1024)throw new Error('Choose a PDF or text file up to 2 MB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));await api('/example','POST',{filename:file.name,content_base64:btoa(binary)});await refresh();query('#landlord-details').open=true;note('Example saved privately. You can now prepare its wording.');}));
     query('#rental-example-draft').addEventListener('click',()=>action(async()=>{const model=query('#rental-example-model').value;if(!model)throw new Error('No external assistant is available. You can edit the standard wording instead.');const result=await api('/template/draft','POST',{model});query('#landlord-form').elements.receipt_template.value=result.template;query('#landlord-form details').open=true;note('Draft prepared. Review every line, remove old personal details, then save the template.');}));

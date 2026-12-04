@@ -69,7 +69,7 @@ def rental_browser(monkeypatch):
         def sign_in(groups=None, email=None, verified=False, existing_subject=None):
             token=secrets.token_urlsafe(32)
             profile=dict(issuer='https://identity.test',subject=existing_subject or str(uuid.uuid4()),display_name=email or 'Synthetic owner',
-                         email=email,email_verified=verified,groups=['work-it'] if groups is None else groups,is_admin=False)
+                         email=email,email_verified=verified,groups=['work-it'] if groups is None else groups,is_admin=bool(groups and 'work-admin' in groups))
             profile=store.create_session(token,profile,'csrf',int(time.time())+600)
             users.append(profile['id']);client.cookies.clear();client.cookies.set(SESSION_COOKIE,token,domain='work.test',path='/')
             return profile['id']

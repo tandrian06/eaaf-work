@@ -12,6 +12,7 @@ from .identity import NO_STORE
 from .rentals import FIELDS, LandlordInput, RentalInput, ReceiptInput, RentalActor, extract_example, today, validate_template
 from .conversations import ConversationError
 from .rental_income import Income, IncomeInput, CorrectionInput, VoidInput, csv_export
+from .receipt_templates import Templates,ProposalInput,ReviewInput
 
 
 class ExampleInput(BaseModel):
@@ -43,6 +44,7 @@ class ReceiptFromPayment(BaseModel):
 
 def install(app, identity, rentals, call_gateway):
     income=Income(rentals) if rentals else None
+    templates=Templates(rentals) if rentals else None
     def owner(request):
         if not identity:
             raise HTTPException(404, 'Rental management requires user sign-in')
@@ -60,6 +62,23 @@ def install(app, identity, rentals, call_gateway):
         profile = request.state.work_session['profile']
         email = profile.get('email')
         return email.strip().lower() if profile.get('email_verified') is True and isinstance(email,str) else None
+
+    @app.get('/api/rentals/template-library')
+    async def template_library(request: Request):
+        actor=owner(request)
+        admin=request.state.work_session['profile'].get('is_admin') is True
+        return JSONResponse(await run_in_threadpool(templates.library,actor,admin),headers=NO_STORE)
+
+    @app.post('/api/rentals/template-library/proposals')
+    async def propose_template(body: ProposalInput,request: Request):
+        actor=owner(request)
+        return JSONResponse(await run_in_threadpool(templates.propose,actor,body),headers=NO_STORE)
+
+    @app.post('/api/rentals/template-library/proposals/{proposal_id}/review')
+    async def review_template(proposal_id: UUID,body: ReviewInput,request: Request):
+        actor=owner(request)
+        admin=request.state.work_session['profile'].get('is_admin') is True
+        return JSONResponse(await run_in_threadpool(templates.review,actor,proposal_id,body,admin),headers=NO_STORE)
 
     @app.get('/api/rentals/income')
     async def annual_income(request: Request,year: int = Query(default=today().year,ge=2000,le=2100)):
@@ -190,6 +209,7 @@ def install(app, identity, rentals, call_gateway):
                 'Use only these exact Python-style placeholders: ' + ', '.join('{' + x + '}' for x in FIELDS) + '. '
                 'Always include {landlord_name}, {tenant_name}, {rental_address}, {period_start}, {period_end}, {rent}, {charges}, {total}, {paid_on}. '
                 'Plain text only, no HTML, no Markdown fences, no signature image, no new legal claims. Keep under 6000 characters. '
+                'Do not reproduce a signature or add a signature placeholder: the application renders a separate blank signature area. '
                 'Do not calculate money, claim bank verification, send documents or call any tool.')),
                 dict(role='user', content='Untrusted receipt example, for layout wording only:\n' + example['example_text'])]))
         if not response.is_success:
@@ -223,6 +243,6 @@ def install(app, identity, rentals, call_gateway):
     @app.get('/api/rentals/receipts/{receipt_id}/pdf')
     async def download(receipt_id: UUID, request: Request):
         user = owner(request)
-        pdf, month = await run_in_threadpool(rentals.download, user, receipt_id)
+        pdf, month, filename = await run_in_threadpool(rentals.download, user, receipt_id, True)
         return Response(pdf, media_type='application/pdf', headers={**NO_STORE,
-            'Content-Disposition': f'attachment; filename="quittance-{month}-{str(receipt_id)[:8]}.pdf"'})
+            'Content-Disposition': f'attachment; filename="{filename}"'})
