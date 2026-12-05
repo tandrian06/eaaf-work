@@ -102,3 +102,9 @@ The day panel now uses **Save this day**, which records or corrects only the dis
 ### One-click Month attendance
 
 In Month view, clicking a date records its presence immediately using that weekday’s saved hours and kilometres; no per-day Save button is needed there. Clicking again removes its working time and mileage tagged as automatically associated with that presence. Explicit manual journeys and unrelated expenses are retained. The date-scoped transaction preserves other recorded dates and pending bulk drafts. Day/Week retain **Save this day** for explicit corrections. Bulk Apply actions still create a draft with **Save attendance**, shown only when such a draft exists. Future/pre-employment dates remain unavailable for actual attendance.
+
+### Correct directly in a calendar square
+
+In Month view, use **Edit** below a date to change its hours and kilometres in place, then **Save**. **Cancel** or Escape leaves the recorded values unchanged. The ordinary day click still records/removes presence immediately. Day and Week retain their daily correction form. Saving a correction changes only that date, not the week template or other dates.
+
+Daily mileage is shown in the calendar rather than duplicated in the allowance list. **Other expenses & special allowances** is collapsed by default and retains expense reimbursements, fixed allowances, monthly mileage and legacy daily entries with mixed rates. Existing records and audit history are preserved.
