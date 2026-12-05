@@ -168,3 +168,43 @@ def test_rate_basis_can_be_corrected_without_relabeling_saved_attendance(rental_
     assert mixed['basis']=='mixed' and mixed['remuneration_by_basis']==dict(net=3750,gross=4200)
     sign_in(['work-hr'])
     assert c.put(url,headers=HEADERS,json=dict(correction,revision=1)).status_code==404
+
+def test_daily_mileage_uses_employee_default_and_preserves_other_days_and_monthly_expenses(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=480,kilometre_unit_cents=40,revision=0)).status_code==204
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(month='2024-01',kind='expense',quantity=1,unit_cents=1000,note='Monthly expense')).status_code==200
+    before=c.get(base+'/summary?month=2024-01').json()
+    body=dict(month='2024-01',fingerprint=before['fingerprint'],settings_revision=1,days=[dict(day='2024-01-02',minutes=480),dict(day='2024-01-17',minutes=450)],mileage_updates=[dict(day='2024-01-02',quantity='12.5')])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['minutes']==930 and summary['allowances_cents']==1500
+    km=next(x for x in summary['allowances'] if x['kind']=='kilometres')
+    assert km['quantity']=='12.5' and km['unit_cents']==40 and km['amount_cents']==500
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=480,kilometre_unit_cents=50,revision=1)).status_code==204
+    body['fingerprint']=summary['fingerprint'];body['mileage_updates']=[dict(day='2024-01-02',quantity='10')]
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==409
+    body['settings_revision']=2
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json();assert summary['minutes']==930
+    assert next(x for x in summary['allowances'] if x['kind']=='kilometres')['unit_cents']==50
+    body.update(fingerprint=summary['fingerprint'],days=[dict(day='2024-01-17',minutes=450)],mileage_updates=[])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    assert c.get(base+'/summary?month=2024-01').json()['allowances_cents']==1500
+    summary=c.get(base+'/summary?month=2024-01').json();body.update(fingerprint=summary['fingerprint'],mileage_updates=[dict(day='2024-01-02',quantity='0')])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    assert c.get(base+'/summary?month=2024-01').json()['allowances_cents']==1000
+
+def test_daily_mileage_rejects_mixed_rates_atomically_and_can_record_distance_without_reimbursement(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    for rate in (40,50):
+        assert c.post(base+'/allowances',headers=HEADERS,json=dict(day='2024-01-03',kind='kilometres',quantity=2,unit_cents=rate,note='Journey')).status_code==200
+    summary=c.get(base+'/summary?month=2024-01').json()
+    body=dict(month='2024-01',fingerprint=summary['fingerprint'],days=[dict(day='2024-01-03',minutes=480)],mileage_updates=[dict(day='2024-01-03',quantity=5)])
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==409
+    assert c.get(base+'/summary?month=2024-01').json()['minutes']==0
+    body['mileage_updates']=[dict(day='2024-01-04',quantity=5)]
+    assert c.put(base+'/calendar',headers=HEADERS,json=body).status_code==204
+    updated=c.get(base+'/summary?month=2024-01').json()
+    assert next(x for x in updated['allowances'] if x.get('day')=='2024-01-04')['amount_cents']==0
+    for invalid in [[dict(day='2024-02-01',quantity=2)],[dict(day='2024-01-04',quantity=-1)]]:
+        assert c.put(base+'/calendar',headers=HEADERS,json=dict(body,mileage_updates=invalid)).status_code==422

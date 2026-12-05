@@ -31,7 +31,18 @@
   function presence(month,entries){return Object.fromEntries(monthDays(month,entries).days.filter(d=>d.kind==='work').map(d=>[d.date,d.minutes]));}
   function samePresence(a,b){const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(key=>a[key]===b[key]);}
   function applyUsualHours(days,hours){const minutes=hoursToMinutes(hours);return Object.fromEntries(Object.keys(days).map(day=>[day,minutes]));}
-  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours};
+  function dateValue(value){const parsed=new Date(value+'T12:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value)throw Error('Choose a valid date.');return parsed;}
+  function shiftDay(value,step){const date=dateValue(value);date.setUTCDate(date.getUTCDate()+step);const result=date.toISOString().slice(0,10);return result>='2000-01-01'&&result<='2099-12-31'?result:null;}
+  function period(month,view,anchor){
+    const model=monthDays(month);if(!['day','week','month'].includes(view))throw Error('Choose Day, Week or Month.');
+    if(!anchor||anchor.slice(0,7)!==month)anchor=month+'-01';dateValue(anchor);
+    if(view==='month')return {offset:model.offset,dates:model.days.map(d=>d.date)};
+    if(view==='day')return {offset:0,dates:[anchor]};
+    const date=dateValue(anchor),offset=(date.getUTCDay()+6)%7;date.setUTCDate(date.getUTCDate()-offset);
+    return {offset:0,dates:Array.from({length:7},(_,i)=>{const d=new Date(date);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);})};
+  }
+  function mileage(allowances,day){const rows=allowances.filter(row=>row.kind==='kilometres'&&row.day===day),rates=[...new Set(rows.map(row=>row.unit_cents))];return {quantity:Math.round(rows.reduce((n,row)=>n+Number(row.quantity),0)*100)/100,unit_cents:rates.length===1?rates[0]:0,mixed:rates.length>1};}
+  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours,shiftDay,period,mileage};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.EmployeeCalendar=api;
 })(globalThis);

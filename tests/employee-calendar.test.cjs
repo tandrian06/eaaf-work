@@ -40,3 +40,19 @@ test('Applying usual hours replaces selected-day exceptions without selecting ne
   assert.deepEqual(saved,{'2026-11-02':480,'2026-11-03':300});
   assert.deepEqual(applyUsualHours({},'8'),{});assert.throws(()=>applyUsualHours(saved,'25'));
 });
+test('Day and week periods navigate across month/year boundaries with Monday-first weeks',()=>{
+  const {period,shiftDay}=require('../chat/employee-calendar.js');
+  assert.deepEqual(period('2026-12','day','2026-12-05').dates,['2026-12-05']);
+  assert.deepEqual(period('2026-12','week','2026-12-01').dates,['2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04','2026-12-05','2026-12-06']);
+  assert.equal(period('2027-01','week','2027-01-01').dates[0],'2026-12-28');
+  assert.equal(shiftDay('2024-02-28',1),'2024-02-29');assert.equal(shiftDay('2024-02-29',1),'2024-03-01');
+  assert.equal(shiftDay('2000-01-01',-1),null);assert.equal(shiftDay('2099-12-31',1),null);
+  assert.throws(()=>period('2026-02','day','2026-02-30'));
+});
+test('Changing the visible period never filters the monthly attendance draft or global expenses into a day',()=>{
+  const {period,mileage}=require('../chat/employee-calendar.js');const days={'2026-12-01':480,'2026-12-17':450};
+  for(const view of ['day','week','month']){period('2026-12',view,'2026-12-01');assert.equal(Object.values(days).reduce((a,b)=>a+b,0),930);}
+  const rows=[{kind:'kilometres',day:'2026-12-01',quantity:'5.25',unit_cents:40},{kind:'kilometres',day:'2026-12-01',quantity:'2.25',unit_cents:40},{kind:'kilometres',month:'2026-12',quantity:'100',unit_cents:40}];
+  assert.deepEqual(mileage(rows,'2026-12-01'),{quantity:7.5,unit_cents:40,mixed:false});
+  assert.equal(mileage([...rows,{kind:'kilometres',day:'2026-12-01',quantity:'1',unit_cents:50}],'2026-12-01').mixed,true);
+});
