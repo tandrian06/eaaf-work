@@ -86,7 +86,7 @@ document.querySelector('#welcome-symbol').textContent = experience.symbol;
 document.querySelector('#welcome-description').textContent = space === 'hr'
   ? 'Use Employees to save details and rates, and Monthly summary to record working time and allowances. Conversations do not read or edit those records.'
   : space === 'it' ? 'Explore rental questions here. Use Rentals & receipts to save your properties and download monthly receipts after confirming payment.'
-  : space === 'marketing' ? 'Plan lists and budgets together. Live retailer prices and comparisons are not connected yet.'
+  : space === 'marketing' ? 'Use Shopping list to save products and mark them bought. Conversations do not read or change the list. Live prices are not connected.'
   : 'Ask a question, explore an idea or make a start on something new.';
 document.title = `${experience.title} · EAAF Work`;
 for (const link of document.querySelectorAll('.department-card')) {

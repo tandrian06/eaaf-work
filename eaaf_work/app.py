@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
+from .groceries import Groceries
+from .grocery_routes import install as install_groceries
 from .expenses import Expenses
 from .expense_routes import install as install_expenses
 from .employees import Employees
@@ -122,6 +124,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
     employees=Employees(identity.store) if identity and hasattr(identity.store,'connect') else None
+    groceries=Groceries(identity.store) if identity and hasattr(identity.store,'connect') else None
     expenses=Expenses(identity.store) if identity and hasattr(identity.store,'connect') else None
     profiles=Profiles(identity.store) if identity and hasattr(identity.store,'connect') else None
     @asynccontextmanager
@@ -139,6 +142,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 await run_in_threadpool(conversations.initialize)
                 if profiles:
                     await run_in_threadpool(profiles.initialize)
+                if groceries:
+                    await run_in_threadpool(groceries.initialize)
                 if expenses:
                     await run_in_threadpool(expenses.initialize)
                 if employees:
@@ -194,7 +199,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
             response = await call_next(request)
-            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/assets/')):
+            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/api/groceries','/assets/')):
                 response.headers.update(NO_STORE)
             return response
         finally:
@@ -393,7 +398,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         guidance = {
             'hr': 'You are the My Employees assistant. The Employees and Monthly summary tabs manage employee identity, hourly rates, attendance and allowances. This conversation cannot read or modify those saved records. No payslip, statutory contribution, employment declaration, paid-leave calculation or payment tool is connected. Never claim a record was changed or payment made through this conversation.',
             'it': 'You are the My Rentals assistant for rental information, tenants, rent payments and receipt preparation. Rental records and monthly PDF receipts are managed in the Rentals & receipts tab, after the signed-in owner confirms full payment and enters its date. You cannot read or change those records from this conversation. No bank or document-sending tool is connected. Never claim payments were verified, records edited or documents issued or sent through this chat.',
-            'marketing': 'You are the My Groceries assistant for household shopping lists and budgets. No retailer API, live price comparison, shared-list editor or ordering tool is connected. Never invent live prices, promotions or stock availability or claim an order was placed.',
+            'marketing': 'You are the My Groceries assistant for household shopping lists and budgets. The Shopping list tab saves products and lets members mark them bought. This conversation cannot read or change the list. No retailer API, live price comparison or ordering tool is connected. Never invent live prices, promotions or stock availability or claim an order was placed.',
         }.get(department, '')
         if not body.use_knowledge:
             if guidance:
@@ -459,6 +464,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
+    install_groceries(app,identity,groceries)
     install_expenses(app,identity,expenses)
     install_employees(app,identity,employees)
     install_rentals(app, identity, rentals, call_gateway)

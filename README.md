@@ -28,12 +28,11 @@ covers ready-to-use wording, reviewed template proposals, blank signature areas,
 private imported/drawn signatures and apartment-aware PDF filenames.
 [The rental dashboard and gross-income guide](docs/rental-income.md) explains the
 annual recorded-payment summary, historical entry and CSV export for preparation
-without calculating taxes. My Groceries currently offers
-conversations and sample reference documents. My Employees saves employee identities,
+without calculating taxes. My Groceries offers a [quick shared shopping list](docs/my-groceries.md): add a product, mark it bought and put it back on the list when needed. Conversations and sample reference documents remain available. My Employees saves employee identities,
 custom job types, immutable hourly-rate history, attendance and allowances in separate
 shared workspaces. Its monthly remuneration tracker records payment confirmations,
 not payslips, statutory contributions or automatic leave remuneration. See the
-[My Employees guide](docs/my-employees.md). Price APIs, shared shopping lists and business actions are future
+[My Employees guide](docs/my-employees.md). Price APIs and further business actions are future
 increments. Legacy `it`/`marketing` database, Core and Cognito identifiers are retained
 to preserve existing keys, access and private history; the new applications use
 those same isolated scopes. New reference corpora replace the old VPN/brand samples.
