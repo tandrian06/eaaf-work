@@ -3,7 +3,7 @@
 ## Home and applications
 
 The Home page (`/`) presents My assistant separately from My applications: My Employees,
-My Rentals, My Groceries and My Expenses. Visibility follows the signed-in user's permissions.
+My Rentals, My Groceries, My Expenses and My Tasks. Visibility follows the signed-in user's permissions.
 Application URLs are `/applications/general`,
 `/applications/employees`, `/applications/rentals` and `/applications/groceries`. Each application
 includes conversations and private saved history; more capabilities can be added
@@ -144,3 +144,7 @@ public certificate and recreating Work.
 ## My Expenses
 
 [My Expenses](docs/my-expenses.md) records EUR expenses with date, category, merchant, payer and an optional PDF/photo. A monthly dashboard and CSV export summarize recorded spending. Each user starts with a private expense workspace and can invite verified-email members independently of rentals or employees. This first version uses manual entry; it does not read tickets with AI or import other applications’ payments.
+
+## My Tasks
+
+[My Tasks](docs/my-tasks.md) is a personal/shared to-do list available across applications: quick capture, Done/Reopen, optional due dates and application links. It has independent membership and server-side persistence. Dates do not trigger notifications or business actions.

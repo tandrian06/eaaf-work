@@ -11,7 +11,7 @@ class WorkspaceActor:
 
 class SharedWorkspaces:
     def __init__(self,sessions,kind='grocery'):
-        if kind not in ('grocery',):raise ValueError('Unsupported workspace namespace')
+        if kind not in ('grocery','task'):raise ValueError('Unsupported workspace namespace')
         self.sessions=sessions;self.kind=kind
     def initialize(self):
         with self.sessions.connect() as db:
@@ -30,7 +30,7 @@ class SharedWorkspaces:
         actor = self.actor(user)
         # New OIDC users also get a personal workspace without waiting for a restart.
         db.execute(f'INSERT INTO work_{self.kind}_workspaces VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
-                   (actor.user_id, 'My groceries', int(time.time())))
+                   (actor.user_id, 'My tasks' if self.kind=='task' else 'My groceries', int(time.time())))
         db.execute(f'INSERT INTO work_{self.kind}_members VALUES (%s,%s,%s) ON CONFLICT DO NOTHING',
                    (actor.user_id, actor.user_id, int(time.time())))
         selected = actor.workspace_id or actor.user_id
@@ -38,7 +38,7 @@ class SharedWorkspaces:
             WHERE w.id=%s AND m.user_id=%s FOR ''' + ('UPDATE' if manage or write else 'SHARE') + ' OF w',
             (selected, actor.user_id)).fetchone()
         if not row:
-            raise ConversationError(404, 'Grocery workspace not found or access has been removed')
+            raise ConversationError(404, 'Workspace not found or access has been removed')
         if manage and str(row['id']) != str(actor.user_id):
             raise ConversationError(403, 'Only the workspace owner can manage sharing')
         return str(row['id'])
