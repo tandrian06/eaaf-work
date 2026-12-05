@@ -105,6 +105,29 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
             corrected=client.get(base+'/summary?month=2026-12').json()
             assert corrected['minutes']==270 and corrected['allowances_cents']==560
             assert corrected['employee']['weekday_defaults'][3]['minutes']==180
+            page.locator('#employee-calendar-view').select_option('month')
+            page.get_by_role('button',name='Edit hours and kilometres for 2026-12-03',exact=True).click()
+            editor=page.get_by_role('form',name='Edit 2026-12-03',exact=True)
+            expect(editor).to_be_visible()
+            expect(editor.locator('input[name=hours]')).to_have_value('2.5')
+            expect(editor.locator('input[name=kilometres]')).to_have_value('7')
+            box=editor.bounding_box();assert box['x']>=0 and box['x']+box['width']<=width
+            editor.locator('input[name=hours]').fill('invalid')
+            editor.get_by_role('button',name='Save',exact=True).click()
+            expect(editor.get_by_role('alert')).not_to_be_empty()
+            assert client.get(base+'/summary?month=2026-12').json()['minutes']==270
+            editor.locator('input[name=hours]').fill('2')
+            editor.locator('input[name=kilometres]').fill('8')
+            editor.get_by_role('button',name='Save',exact=True).click()
+            expect(editor).to_have_count(0)
+            corrected=client.get(base+'/summary?month=2026-12').json()
+            assert corrected['minutes']==240 and corrected['allowances_cents']==600
+            expect(page.locator('#employee-allowance-list')).not_to_contain_text('Daily mileage')
+            page.get_by_role('button',name='Edit hours and kilometres for 2026-12-03',exact=True).click()
+            editor.locator('input[name=hours]').fill('4')
+            editor.get_by_role('button',name='Cancel',exact=True).click()
+            assert client.get(base+'/summary?month=2026-12').json()['minutes']==240
+            page.screenshot(path=str(artifacts/f'month-inline-{width}.png'),full_page=True)
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
