@@ -42,7 +42,8 @@
     return {offset:0,dates:Array.from({length:7},(_,i)=>{const d=new Date(date);d.setUTCDate(d.getUTCDate()+i);return d.toISOString().slice(0,10);})};
   }
   function mileage(allowances,day){const rows=allowances.filter(row=>row.kind==='kilometres'&&row.day===day),rates=[...new Set(rows.map(row=>row.unit_cents))];return {quantity:Math.round(rows.reduce((n,row)=>n+Number(row.quantity),0)*100)/100,unit_cents:rates.length===1?rates[0]:0,mixed:rates.length>1};}
-  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours,shiftDay,period,mileage};
+  function kilometres(value){const text=String(value).trim().replace(',','.');if(!/^\d{1,6}(\.\d{1,2})?$/.test(text)||Number(text)>100000)throw Error('Enter kilometres from 0 to 100000 with at most two decimal places.');return Number(text);}
+  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours,shiftDay,period,mileage,kilometres};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.EmployeeCalendar=api;
 })(globalThis);

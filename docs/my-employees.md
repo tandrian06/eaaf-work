@@ -86,3 +86,9 @@ The arrows follow the selected view (one day, one week or one month). Weeks star
 Work pages include a content hash in each script/style URL so a browser cannot combine a freshly loaded employee panel with an older cached calendar controller. Static asset responses also use `Cache-Control: no-store`. Reloading the page after a deployment loads the matching interface version without manually clearing the browser cache.
 
 GitHub CI additionally opens the actual Work page in Chromium with synthetic PostgreSQL data, clicks Month → Day → Week → Month at desktop and mobile widths, and saves daily mileage while checking that hidden monthly selections are retained. The model-discovery response alone is stubbed; employee APIs and database operations are real. Browser tests are enabled only in GitHub CI, not run on the workstation.
+
+## Usual kilometres per day
+
+Employee defaults now include **Usual kilometres per day**, separately from **Mileage rate · EUR/km**. Save them once with **Save employee defaults**. Selecting a new presence day in Month view stages that distance automatically; cancelling that new selection also removes its automatic mileage draft. In Day/Week, checking Present on a new date proposes the usual distance, which can be overridden before applying the day changes. Saved days and existing mileage are not filled or recalculated by changing this preference.
+
+Use **Apply km to selected days** to explicitly replace mileage exceptions for the currently selected presence dates in the month. Its confirmation shows the distance and day count; **Save attendance** remains the persistence step. This does not change monthly mileage allowances or unselected dates. Days with different existing mileage rates must be edited individually. Automatically suggested distances and explicit manual mileage drafts remain distinguishable so cancelling a new presence selection does not silently delete a manually entered journey.

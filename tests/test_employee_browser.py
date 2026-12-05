@@ -16,7 +16,7 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
     client,sign_in,_=rental_browser;sign_in(['work-hr'])
     employee=client.post('/api/employees/records',headers=HEADERS,json=EMPLOYEE).json()['id'];base='/api/employees/records/'+employee
     assert client.post(base+'/rates',headers=HEADERS,json=RATE).status_code==204
-    assert client.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=60,kilometre_unit_cents=40,revision=0)).status_code==204
+    assert client.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=60,kilometre_unit_cents=40,default_daily_kilometres="3.5",revision=0)).status_code==204
     for day,hours in [('2026-12-01',60),('2026-11-30',120)]:
         assert client.post(base+'/time',headers=HEADERS,json=dict(day=day,kind='work',duration_minutes=hours)).status_code==200
     class Bridge(BaseHTTPRequestHandler):
@@ -46,6 +46,10 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
             page.get_by_role('button',name='Open attendance calendar').click()
             expect(page.locator('#employee-calendar-grid button.employee-calendar-day')).to_have_count(31)
             page.get_by_role('button',name='2026-12-02 · No attendance entry',exact=True).click()
+            expect(page.locator('#employee-calendar-note')).to_contain_text('Mileage edits: 1')
+            page.get_by_role('button',name='2026-12-02 · Present, 1h 00',exact=True).click()
+            expect(page.locator('#employee-calendar-save')).to_be_disabled()
+            page.get_by_role('button',name='2026-12-02 · No attendance entry',exact=True).click()
             page.locator('#employee-calendar-view').select_option('day')
             expect(page.locator('#employee-period-layout')).to_have_attribute('data-view','day')
             expect(page.locator('#employee-day-panel')).to_be_visible()
@@ -67,7 +71,13 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
             page.get_by_role('button',name='Save attendance',exact=True).click()
             expect(page.locator('#employee-calendar-note')).to_contain_text('Saved attendance')
             result=client.get(base+'/summary?month=2026-12').json()
-            assert result['minutes']==120 and result['allowances_cents']==500
+            assert result['minutes']==120 and result['allowances_cents']==640
+            assert next(x for x in result['allowances'] if x.get('day')=='2026-12-02')['quantity']=='3.5'
+            page.on('dialog',lambda dialog:dialog.accept())
+            page.get_by_role('button',name='Apply km to selected days',exact=True).click()
+            page.get_by_role('button',name='Save attendance',exact=True).click()
+            expect(page.locator('#employee-calendar-note')).to_contain_text('Saved attendance')
+            assert client.get(base+'/summary?month=2026-12').json()['allowances_cents']==280
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
