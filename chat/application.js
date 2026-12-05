@@ -90,7 +90,7 @@ document.querySelector('#welcome-description').textContent = space === 'hr'
   : 'Ask a question, explore an idea or make a start on something new.';
 document.title = `${experience.title} · EAAF Work`;
 for (const link of document.querySelectorAll('.department-card')) {
-  if (link.dataset.space === space) link.setAttribute('aria-current', 'page');
+  if (link.dataset.space === space && new URL(link.href).pathname === spacePath) link.setAttribute('aria-current', 'page');
 }
 for (const prompt of experience.prompts) {
   const button = document.createElement('button'); button.type = 'button'; button.textContent = prompt;
