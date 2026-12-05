@@ -24,20 +24,29 @@ class EmployeeInput(Input):
     job_type: str=Field(min_length=1,max_length=100)
     start_date: date
     default_daily_minutes: StrictInt=Field(default=480,ge=1,le=1440)
+    kilometre_unit_cents: StrictInt=Field(default=0,ge=0,le=100000000)
 class ScheduleInput(Input):
     default_daily_minutes: StrictInt=Field(ge=1,le=1440)
+    kilometre_unit_cents: StrictInt | None=Field(default=None,ge=0,le=100000000)
     revision: StrictInt=Field(ge=0)
 class CalendarDay(Input):
     day: date
     minutes: StrictInt=Field(ge=1,le=1440)
+class DailyMileage(Input):
+    day: date
+    quantity: Decimal=Field(ge=0,le=100000,decimal_places=2)
 class CalendarInput(Input):
     month: str=Field(pattern=r'^20\d{2}-(0[1-9]|1[0-2])$')
     fingerprint: str=Field(pattern=r'^[a-f0-9]{64}$')
     days: list[CalendarDay]=Field(max_length=31)
+    mileage_updates: list[DailyMileage]=Field(default_factory=list,max_length=31)
+    settings_revision: StrictInt | None=Field(default=None,ge=0)
     @model_validator(mode='after')
     def dates(self):
         if len({x.day for x in self.days})!=len(self.days):raise ValueError('Select each day only once')
         if any(x.day.isoformat()[:7]!=self.month or x.day>today() for x in self.days):raise ValueError('Select past or current dates within the displayed month')
+        if len({x.day for x in self.mileage_updates})!=len(self.mileage_updates):raise ValueError('Update each mileage date only once')
+        if any(x.day.isoformat()[:7]!=self.month or x.day>today() for x in self.mileage_updates):raise ValueError('Mileage must use past or current dates within the displayed month')
         return self
 class RateInput(Input):
     effective_on: date
@@ -73,7 +82,7 @@ class AllowanceInput(Input):
     month: str | None=Field(default=None,pattern=r'^20\d{2}-(0[1-9]|1[0-2])$')
     kind: Literal['kilometres','fixed','expense']
     quantity: Decimal=Field(gt=0,le=100000,decimal_places=2)
-    unit_cents: StrictInt=Field(ge=1,le=100000000)
+    unit_cents: StrictInt=Field(ge=0,le=100000000)
     note: str=Field(min_length=1,max_length=300)
     revision: StrictInt=Field(default=0,ge=0)
     @model_validator(mode='after')
@@ -82,6 +91,7 @@ class AllowanceInput(Input):
         if self.day and self.day>today():raise ValueError('Enter the actual expense date')
         if self.month and self.month>today().strftime('%Y-%m'):raise ValueError('Choose a past or current expense month')
         if self.kind!='kilometres' and self.quantity!=1:raise ValueError('Fixed allowances and expenses use quantity 1')
+        if self.kind!='kilometres' and self.unit_cents==0:raise ValueError('Enter a positive expense or allowance amount')
         return self
 class PaymentInput(Input):
     paid_on: date
@@ -248,6 +258,8 @@ class Employees:
                 old=self.employee(db,workspace,identifier,True)
                 if 'default_daily_minutes' not in value.model_fields_set:
                     data['default_daily_minutes']=old['data'].get('default_daily_minutes',480)
+                if 'kilometre_unit_cents' not in value.model_fields_set:
+                    data['kilometre_unit_cents']=old['data'].get('kilometre_unit_cents',0)
                 if old['revision']!=revision:raise ConversationError(409,'Employee changed. Reload before saving')
                 # Identity corrections do not change attendance or the immutable rate history.
                 first=db.execute("SELECT min(data->>'day') AS day FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['day']
@@ -324,7 +336,8 @@ class Employees:
             workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
             if employee['revision']!=value.revision:raise ConversationError(409,'Employee changed. Reload before saving the daily hours')
             data=dict(employee['data'],default_daily_minutes=value.default_daily_minutes)
-            self.audit(db,user,workspace,'change_daily_hours',identifier,employee['data'])
+            if value.kilometre_unit_cents is not None:data['kilometre_unit_cents']=value.kilometre_unit_cents
+            self.audit(db,user,workspace,'change_attendance_defaults',identifier,employee['data'])
             db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
 
     def calendar(self,user,identifier,value):
@@ -332,6 +345,7 @@ class Employees:
         with self.sessions.connect() as db:
             workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
             summary=self.summary(db,workspace,identifier,value.month)
+            if value.settings_revision is not None and value.settings_revision!=employee['revision']:raise ConversationError(409,'Employee defaults changed. Reload before saving attendance or mileage')
             if summary['fingerprint']!=value.fingerprint:raise ConversationError(409,'Attendance or allowances changed. Reload the month before saving')
             desired={x.day.isoformat():x.minutes for x in value.days};existing={};blocked=set()
             for row in summary['time_entries']:
@@ -352,6 +366,22 @@ class Employees:
                         hourly_cents=rate['hourly_cents'],basis=rate['basis'],amount_cents=rounded(Decimal(wanted)*rate['hourly_cents']/60),note='')
                     record_id=str(uuid4());db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,\'time\',%s,%s,%s)',
                         (record_id,identifier,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
+            for change in value.mileage_updates:
+                day=change.day.isoformat()
+                if day<employee['data']['start_date']:raise ConversationError(422,'Mileage date precedes employment')
+                previous=[x for x in summary['allowances'] if x.get('day')==day and x['kind']=='kilometres']
+                rates={x['unit_cents'] for x in previous}
+                if len(rates)>1:raise ConversationError(409,'This date has mileage at different rates. Edit those expense entries individually')
+                if previous and sum(Decimal(x['quantity']) for x in previous)==change.quantity:continue
+                for row in previous:
+                    self.audit(db,user,workspace,'calendar_replace_mileage',row['id'],row)
+                    db.execute('UPDATE work_employee_records SET active=false,revision=revision+1,updated_by=%s WHERE id=%s',(self.actor(user).user_id,row['id']))
+                if change.quantity:
+                    unit_cents=employee['data'].get('kilometre_unit_cents',0)
+                    data=dict(day=day,kind='kilometres',quantity=str(change.quantity),unit_cents=unit_cents,
+                        amount_cents=rounded(change.quantity*unit_cents),note='Daily mileage')
+                    db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,\'allowance\',%s,%s,%s)',
+                        (str(uuid4()),identifier,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
 
     def remove_record(self,user,identifier,record_id,revision):
         with self.sessions.connect() as db:
