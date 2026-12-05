@@ -25,6 +25,7 @@ from .employee_routes import install as install_employees
 from .rentals import Rentals
 from .rental_routes import install as install_rentals
 from .profiles import Profiles,install as install_profiles
+from .web_assets import page as asset_page
 
 ASSETS = Path(__file__).resolve().parents[1] / "chat"
 KNOWLEDGE = ASSETS.parent / "config" / "knowledge.yaml"
@@ -188,7 +189,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
             response = await call_next(request)
-            if path.startswith(('/api/rentals','/api/employees')):
+            if path.startswith(('/api/rentals','/api/employees','/assets/')):
                 response.headers.update(NO_STORE)
             return response
         finally:
@@ -256,7 +257,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
 
     @app.get("/", include_in_schema=False)
     async def home():
-        return FileResponse(ASSETS / 'home.html', headers=PAGE_HEADERS)
+        return asset_page(ASSETS,'home.html',PAGE_HEADERS)
 
     @app.get('/applications/{space}', include_in_schema=False, response_model=None)
     @app.get("/chat/{space}", include_in_schema=False, response_model=None)
@@ -269,7 +270,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             if request.url.query:
                 target += '?' + request.url.query
             return RedirectResponse(target, status_code=308)
-        return FileResponse(ASSETS / "index.html", headers=PAGE_HEADERS)
+        return asset_page(ASSETS,'index.html',PAGE_HEADERS)
 
     @app.get('/applications/{space}/options')
     @app.get("/chat/{space}/options")

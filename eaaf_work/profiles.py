@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .identity import NO_STORE
 from .conversations import ConversationError
+from .web_assets import page as asset_page
 
 
 def normalize_signature(content):
@@ -83,7 +84,7 @@ def install(app,identity,profiles,assets,page_headers):
     @app.get('/profile',include_in_schema=False)
     async def page(request: Request):
         user(request)
-        return FileResponse(assets/'profile.html',headers=page_headers)
+        return asset_page(assets,'profile.html',page_headers)
     @app.get('/api/profile')
     async def metadata(request: Request):
         owner=user(request);profile=request.state.work_session['profile']
