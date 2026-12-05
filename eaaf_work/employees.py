@@ -37,18 +37,33 @@ class CalendarDay(Input):
 class DailyMileage(Input):
     day: date
     quantity: Decimal=Field(ge=0,le=100000,decimal_places=2)
+class WeekdayDefault(Input):
+    weekday: StrictInt=Field(ge=0,le=6)
+    minutes: StrictInt=Field(ge=0,le=1440)
+    kilometres: Decimal=Field(ge=0,le=100000,decimal_places=2)
+class WeekdayDefaultsInput(Input):
+    days: list[WeekdayDefault]=Field(min_length=7,max_length=7)
+    revision: StrictInt=Field(ge=0)
+    @model_validator(mode='after')
+    def unique_days(self):
+        if {x.weekday for x in self.days}!=set(range(7)):raise ValueError('Configure Monday through Sunday once each')
+        return self
 class CalendarInput(Input):
     month: str=Field(pattern=r'^20\d{2}-(0[1-9]|1[0-2])$')
     fingerprint: str=Field(pattern=r'^[a-f0-9]{64}$')
     days: list[CalendarDay]=Field(max_length=31)
     mileage_updates: list[DailyMileage]=Field(default_factory=list,max_length=31)
     settings_revision: StrictInt | None=Field(default=None,ge=0)
+    scope_day: date | None=None
     @model_validator(mode='after')
     def dates(self):
         if len({x.day for x in self.days})!=len(self.days):raise ValueError('Select each day only once')
         if any(x.day.isoformat()[:7]!=self.month or x.day>today() for x in self.days):raise ValueError('Select past or current dates within the displayed month')
         if len({x.day for x in self.mileage_updates})!=len(self.mileage_updates):raise ValueError('Update each mileage date only once')
         if any(x.day.isoformat()[:7]!=self.month or x.day>today() for x in self.mileage_updates):raise ValueError('Mileage must use past or current dates within the displayed month')
+        if self.scope_day:
+            if self.scope_day.isoformat()[:7]!=self.month or self.scope_day>today():raise ValueError('Choose a past or current date within this month')
+            if any(x.day!=self.scope_day for x in [*self.days,*self.mileage_updates]):raise ValueError('A daily save can change only its selected date')
         return self
 class RateInput(Input):
     effective_on: date
@@ -264,6 +279,7 @@ class Employees:
                     data['kilometre_unit_cents']=old['data'].get('kilometre_unit_cents',0)
                 if 'default_daily_kilometres' not in value.model_fields_set:
                     data['default_daily_kilometres']=old['data'].get('default_daily_kilometres','0')
+                if 'weekday_defaults' in old['data']:data['weekday_defaults']=old['data']['weekday_defaults']
                 if old['revision']!=revision:raise ConversationError(409,'Employee changed. Reload before saving')
                 # Identity corrections do not change attendance or the immutable rate history.
                 first=db.execute("SELECT min(data->>'day') AS day FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['day']
@@ -345,6 +361,14 @@ class Employees:
             self.audit(db,user,workspace,'change_attendance_defaults',identifier,employee['data'])
             db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
 
+    def weekday_defaults(self,user,identifier,value):
+        with self.sessions.connect() as db:
+            workspace=self.lock(db,user);employee=self.employee(db,workspace,identifier,True)
+            if employee['revision']!=value.revision:raise ConversationError(409,'Employee settings changed. Reload before saving the week template')
+            data=dict(employee['data'],weekday_defaults=[x.model_dump(mode='json') for x in value.days])
+            self.audit(db,user,workspace,'change_weekday_defaults',identifier,employee['data'])
+            db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
+
     def calendar(self,user,identifier,value):
         """One atomic monthly presence update; retain unchanged shifts and all allowances."""
         with self.sessions.connect() as db:
@@ -356,6 +380,9 @@ class Employees:
             for row in summary['time_entries']:
                 if row['kind']=='work':existing.setdefault(row['day'],[]).append(row)
                 else:blocked.add(row['day'])
+            if value.scope_day:
+                target=value.scope_day.isoformat()
+                desired={**{day:sum(x['minutes'] for x in rows) for day,rows in existing.items() if day!=target},**desired}
             if blocked & desired.keys():raise ConversationError(409,'Remove the absence or leave entry before marking this date present')
             if any(day<employee['data']['start_date'] for day in desired):raise ConversationError(422,'A selected date precedes employment')
             for day in sorted(existing.keys()|desired.keys()):
@@ -387,6 +414,7 @@ class Employees:
                         amount_cents=rounded(change.quantity*unit_cents),note='Daily mileage')
                     db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,\'allowance\',%s,%s,%s)',
                         (str(uuid4()),identifier,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
+            if value.scope_day:return self.summary(db,workspace,identifier,value.month)
 
     def remove_record(self,user,identifier,record_id,revision):
         with self.sessions.connect() as db:

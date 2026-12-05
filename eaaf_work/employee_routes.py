@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse,Response
 from pydantic import Field,StrictInt
 from starlette.concurrency import run_in_threadpool
 from .identity import NO_STORE
-from .employees import EmployeeActor,EmployeeInput,RateInput,RateCorrectionInput,EntryInput,AllowanceInput,PaymentInput,Input,ScheduleInput,CalendarInput
+from .employees import EmployeeActor,EmployeeInput,RateInput,RateCorrectionInput,EntryInput,AllowanceInput,PaymentInput,Input,ScheduleInput,CalendarInput,WeekdayDefaultsInput
 from .rental_routes import WorkspaceName,InvitationInput
 
 class EmployeeEdit(EmployeeInput):
@@ -70,6 +70,14 @@ def install(app,identity,employees):
     @app.put('/api/employees/records/{identifier}/calendar')
     async def calendar(identifier:UUID,body:CalendarInput,request:Request):
         user=actor(request);await run_in_threadpool(employees.calendar,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
+    @app.put('/api/employees/records/{identifier}/weekday-defaults')
+    async def weekdays(identifier:UUID,body:WeekdayDefaultsInput,request:Request):
+        user=actor(request);await run_in_threadpool(employees.weekday_defaults,user,identifier,body);return Response(status_code=204,headers=NO_STORE)
+    @app.put('/api/employees/records/{identifier}/calendar/day')
+    async def day(identifier:UUID,body:CalendarInput,request:Request):
+        user=actor(request)
+        if body.scope_day is None:raise HTTPException(422,'Choose the date to save')
+        return await call(employees.calendar,user,identifier,body)
     @app.post('/api/employees/records/{identifier}/time')
     async def time_add(identifier:UUID,body:EntryInput,request:Request):
         user=actor(request);return await call(employees.save_record,user,identifier,body,'time')

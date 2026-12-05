@@ -56,3 +56,17 @@ test('Changing the visible period never filters the monthly attendance draft or 
   assert.deepEqual(mileage(rows,'2026-12-01'),{quantity:7.5,unit_cents:40,mixed:false});
   assert.equal(mileage([...rows,{kind:'kilometres',day:'2026-12-01',quantity:'1',unit_cents:50}],'2026-12-01').mixed,true);
 });
+test('Weekday rules prefill Monday and Tuesday independently without recording presence',()=>{
+  const {weekdayDefaults}=require('../chat/employee-calendar.js');
+  const employee={default_daily_minutes:480,default_daily_kilometres:'10',weekday_defaults:[{weekday:0,minutes:240,kilometres:'12'},{weekday:1,minutes:120,kilometres:'4'},{weekday:6,minutes:0,kilometres:'0'}]};
+  assert.deepEqual(weekdayDefaults(employee,'2026-12-07'),{minutes:240,kilometres:12});
+  assert.deepEqual(weekdayDefaults(employee,'2026-12-08'),{minutes:120,kilometres:4});
+  assert.deepEqual(weekdayDefaults(employee,'2026-12-06'),{minutes:0,kilometres:0});
+});
+test('Daily save rebases the month while keeping other pending dates and journeys unsaved',()=>{
+  const {rebaseAfterDay}=require('../chat/employee-calendar.js');
+  const state={original:{'2026-12-01':60},days:{'2026-12-01':60,'2026-12-02':120},mileageUpdates:{'2026-12-01':{quantity:'5'},'2026-12-02':{quantity:'8'}},autoMileage:{'2026-12-02':true}};
+  const rebased=rebaseAfterDay(state,{month:'2026-12',fingerprint:'new',time_entries:[{day:'2026-12-01',kind:'work',minutes:90}]},'2026-12-01');
+  assert.deepEqual(rebased.original,{'2026-12-01':90});assert.deepEqual(rebased.days,{'2026-12-01':90,'2026-12-02':120});
+  assert.deepEqual(Object.keys(rebased.mileageUpdates),['2026-12-02']);assert.equal(rebased.fingerprint,'new');
+});

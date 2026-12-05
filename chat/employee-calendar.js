@@ -43,7 +43,16 @@
   }
   function mileage(allowances,day){const rows=allowances.filter(row=>row.kind==='kilometres'&&row.day===day),rates=[...new Set(rows.map(row=>row.unit_cents))];return {quantity:Math.round(rows.reduce((n,row)=>n+Number(row.quantity),0)*100)/100,unit_cents:rates.length===1?rates[0]:0,mixed:rates.length>1};}
   function kilometres(value){const text=String(value).trim().replace(',','.');if(!/^\d{1,6}(\.\d{1,2})?$/.test(text)||Number(text)>100000)throw Error('Enter kilometres from 0 to 100000 with at most two decimal places.');return Number(text);}
-  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours,shiftDay,period,mileage,kilometres};
+  function weekdayDefaults(employee,day){const weekday=(dateValue(day).getUTCDay()+6)%7,rule=employee.weekday_defaults?.find(row=>row.weekday===weekday);return {minutes:rule?rule.minutes:employee.default_daily_minutes??480,kilometres:Number(rule?rule.kilometres:employee.default_daily_kilometres||0)};}
+  function rebaseAfterDay(state,snapshot,day){
+    const original=presence(snapshot.month,snapshot.time_entries),days={...original};
+    for(const key of new Set([...Object.keys(state.original),...Object.keys(state.days)])){
+      if(key===day||state.original[key]===state.days[key])continue;
+      if(Object.hasOwn(state.days,key))days[key]=state.days[key];else delete days[key];
+    }
+    return {...state,original,days,fingerprint:snapshot.fingerprint,mileageUpdates:Object.fromEntries(Object.entries(state.mileageUpdates).filter(([key])=>key!==day)),autoMileage:Object.fromEntries(Object.entries(state.autoMileage).filter(([key])=>key!==day))};
+  }
+  const api={monthDays,adjacentMonth,duration,hoursToMinutes,presence,samePresence,applyUsualHours,shiftDay,period,mileage,kilometres,weekdayDefaults,rebaseAfterDay};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.EmployeeCalendar=api;
 })(globalThis);

@@ -68,7 +68,7 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
             expect(page.locator('#employee-calendar-today')).to_have_text('This week')
             page.screenshot(path=str(artifacts/f'week-{width}.png'),full_page=True)
             page.locator('#employee-day-details input[name=kilometres]').fill('12.5')
-            page.get_by_role('button',name='Apply day changes',exact=True).click()
+            page.get_by_role('button',name='Save this day',exact=True).click()
             page.locator('#employee-calendar-view').select_option('month')
             expect(page.locator('#employee-calendar-grid button.employee-calendar-day')).to_have_count(31)
             expect(page.locator('#employee-calendar-note')).to_contain_text('2 presence days')
@@ -82,6 +82,28 @@ def test_views_switch_and_day_panel_saves_without_losing_hidden_days(rental_brow
             page.get_by_role('button',name='Save attendance',exact=True).click()
             expect(page.locator('#employee-calendar-note')).to_contain_text('Saved attendance')
             assert client.get(base+'/summary?month=2026-12').json()['allowances_cents']==280
+            page.locator('.employee-weekday-settings > summary').click()
+            page.locator('#employee-weekday-form input[name=hours_3]').fill('3')
+            page.locator('#employee-weekday-form input[name=km_3]').fill('9')
+            page.get_by_role('button',name='Save week template',exact=True).click()
+            expect(page.locator('#employee-weekday-form input[name=hours_3]')).to_have_value('3')
+            expect(page.locator('#employee-calendar-view')).to_be_enabled()
+            page.locator('#employee-calendar-view').select_option('day')
+            page.locator('#employee-calendar-anchor').fill('2026-12-03')
+            page.locator('#employee-calendar-anchor').press('Tab')
+            expect(page.locator('#employee-day-details input[name=hours]')).to_have_value('3')
+            expect(page.locator('#employee-day-details input[name=kilometres]')).to_have_value('9')
+            page.locator('#employee-day-details input[name=present]').check()
+            page.get_by_role('button',name='Save this day',exact=True).click()
+            expect(page.locator('#employee-calendar-note')).to_contain_text('3 presence days')
+            assert client.get(base+'/summary?month=2026-12').json()['minutes']==300
+            page.locator('#employee-day-details input[name=hours]').fill('2.5')
+            page.locator('#employee-day-details input[name=kilometres]').fill('7')
+            page.get_by_role('button',name='Save this day',exact=True).click()
+            expect(page.locator('#employee-calendar-note')).to_contain_text('4h 30')
+            corrected=client.get(base+'/summary?month=2026-12').json()
+            assert corrected['minutes']==270 and corrected['allowances_cents']==560
+            assert corrected['employee']['weekday_defaults'][3]['minutes']==180
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
