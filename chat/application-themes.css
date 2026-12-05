@@ -76,4 +76,4 @@
 .application-card > p { color: #687480; }
 .application-card .card-footer { border-color: var(--app-line); }
 
-.app-symbol.expenses{background:#fff0dc;color:#81531a}html[data-application=expenses]{--accent:#925d22;--tint:#fff8ed}
+.app-symbol.expenses{background:#fff0dc;color:#81531a}:root[data-application="expenses"],.application-card[data-app="expenses"]{--app-accent:#925d22;--app-hover:#704519;--app-soft:#f7e8d0;--app-card:#fff8ed;--app-sidebar:#f6f0e7;--app-canvas:#fffdfa;--app-line:#e9dfd0;--accent:#925d22;--tint:#fff8ed}
