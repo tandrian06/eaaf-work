@@ -253,3 +253,18 @@ def test_week_template_does_not_create_presence_and_daily_corrections_only_touch
     assert c.get(base+'/summary?month=2024-01').json()['employee']['weekday_defaults'][1]['minutes']==300
     sign_in(['work-hr'])
     assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days,revision=3)).status_code==404
+
+def test_removing_month_presence_clears_its_automatic_mileage_but_keeps_manual_journeys(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=60,kilometre_unit_cents=40,revision=0)).status_code==204
+    initial=c.get(base+'/summary?month=2024-01').json()
+    body=dict(month='2024-01',scope_day='2024-01-02',fingerprint=initial['fingerprint'],settings_revision=1,
+              days=[dict(day='2024-01-02',minutes=60)],mileage_updates=[dict(day='2024-01-02',quantity=5,automatic_presence=True)])
+    saved=c.put(base+'/calendar/day',headers=HEADERS,json=body).json()
+    assert saved['minutes']==60 and saved['allowances_cents']==200
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(day='2024-01-02',kind='kilometres',quantity=3,unit_cents=50,note='Independent journey')).status_code==200
+    current=c.get(base+'/summary?month=2024-01').json()
+    body.update(fingerprint=current['fingerprint'],days=[],mileage_updates=[],clear_automatic_mileage=True)
+    removed=c.put(base+'/calendar/day',headers=HEADERS,json=body).json()
+    assert removed['minutes']==0 and removed['allowances_cents']==150
+    assert len(removed['allowances'])==1 and removed['allowances'][0]['note']=='Independent journey'

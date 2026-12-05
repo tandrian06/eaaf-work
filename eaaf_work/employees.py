@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal,ROUND_HALF_UP
 from typing import Literal
 from uuid import uuid4
-from pydantic import BaseModel,ConfigDict,Field,StrictInt,model_validator
+from pydantic import BaseModel,ConfigDict,Field,StrictInt,StrictBool,model_validator
 from psycopg.types.json import Jsonb
 from .conversations import ConversationError
 from .rentals import today
@@ -37,6 +37,7 @@ class CalendarDay(Input):
 class DailyMileage(Input):
     day: date
     quantity: Decimal=Field(ge=0,le=100000,decimal_places=2)
+    automatic_presence: StrictBool=False
 class WeekdayDefault(Input):
     weekday: StrictInt=Field(ge=0,le=6)
     minutes: StrictInt=Field(ge=0,le=1440)
@@ -55,6 +56,7 @@ class CalendarInput(Input):
     mileage_updates: list[DailyMileage]=Field(default_factory=list,max_length=31)
     settings_revision: StrictInt | None=Field(default=None,ge=0)
     scope_day: date | None=None
+    clear_automatic_mileage: StrictBool=False
     @model_validator(mode='after')
     def dates(self):
         if len({x.day for x in self.days})!=len(self.days):raise ValueError('Select each day only once')
@@ -64,6 +66,7 @@ class CalendarInput(Input):
         if self.scope_day:
             if self.scope_day.isoformat()[:7]!=self.month or self.scope_day>today():raise ValueError('Choose a past or current date within this month')
             if any(x.day!=self.scope_day for x in [*self.days,*self.mileage_updates]):raise ValueError('A daily save can change only its selected date')
+        if self.clear_automatic_mileage and (not self.scope_day or self.days or self.mileage_updates):raise ValueError('Automatic mileage is cleared only when removing that day’s presence')
         return self
 class RateInput(Input):
     effective_on: date
@@ -411,9 +414,14 @@ class Employees:
                 if change.quantity:
                     unit_cents=employee['data'].get('kilometre_unit_cents',0)
                     data=dict(day=day,kind='kilometres',quantity=str(change.quantity),unit_cents=unit_cents,
-                        amount_cents=rounded(change.quantity*unit_cents),note='Daily mileage')
+                        amount_cents=rounded(change.quantity*unit_cents),note='Daily mileage',automatic_presence=change.automatic_presence)
                     db.execute('INSERT INTO work_employee_records (id,employee_id,category,data,created_by,updated_by) VALUES (%s,%s,\'allowance\',%s,%s,%s)',
                         (str(uuid4()),identifier,Jsonb(data),self.actor(user).user_id,self.actor(user).user_id))
+            if value.clear_automatic_mileage:
+                for row in summary['allowances']:
+                    if row.get('day')==value.scope_day.isoformat() and row['kind']=='kilometres' and row.get('automatic_presence') is True:
+                        self.audit(db,user,workspace,'remove_presence_mileage',row['id'],row)
+                        db.execute('UPDATE work_employee_records SET active=false,revision=revision+1,updated_by=%s WHERE id=%s',(self.actor(user).user_id,row['id']))
             if value.scope_day:return self.summary(db,workspace,identifier,value.month)
 
     def remove_record(self,user,identifier,record_id,revision):
