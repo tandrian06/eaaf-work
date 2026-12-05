@@ -25,9 +25,11 @@ class EmployeeInput(Input):
     start_date: date
     default_daily_minutes: StrictInt=Field(default=480,ge=1,le=1440)
     kilometre_unit_cents: StrictInt=Field(default=0,ge=0,le=100000000)
+    default_daily_kilometres: Decimal=Field(default=Decimal('0'),ge=0,le=100000,decimal_places=2)
 class ScheduleInput(Input):
     default_daily_minutes: StrictInt=Field(ge=1,le=1440)
     kilometre_unit_cents: StrictInt | None=Field(default=None,ge=0,le=100000000)
+    default_daily_kilometres: Decimal | None=Field(default=None,ge=0,le=100000,decimal_places=2)
     revision: StrictInt=Field(ge=0)
 class CalendarDay(Input):
     day: date
@@ -260,6 +262,8 @@ class Employees:
                     data['default_daily_minutes']=old['data'].get('default_daily_minutes',480)
                 if 'kilometre_unit_cents' not in value.model_fields_set:
                     data['kilometre_unit_cents']=old['data'].get('kilometre_unit_cents',0)
+                if 'default_daily_kilometres' not in value.model_fields_set:
+                    data['default_daily_kilometres']=old['data'].get('default_daily_kilometres','0')
                 if old['revision']!=revision:raise ConversationError(409,'Employee changed. Reload before saving')
                 # Identity corrections do not change attendance or the immutable rate history.
                 first=db.execute("SELECT min(data->>'day') AS day FROM work_employee_records WHERE employee_id=%s AND active",(identifier,)).fetchone()['day']
@@ -337,6 +341,7 @@ class Employees:
             if employee['revision']!=value.revision:raise ConversationError(409,'Employee changed. Reload before saving the daily hours')
             data=dict(employee['data'],default_daily_minutes=value.default_daily_minutes)
             if value.kilometre_unit_cents is not None:data['kilometre_unit_cents']=value.kilometre_unit_cents
+            if value.default_daily_kilometres is not None:data['default_daily_kilometres']=str(value.default_daily_kilometres)
             self.audit(db,user,workspace,'change_attendance_defaults',identifier,employee['data'])
             db.execute('UPDATE work_employees SET data=%s,revision=revision+1 WHERE id=%s',(Jsonb(data),identifier))
 

@@ -208,3 +208,18 @@ def test_daily_mileage_rejects_mixed_rates_atomically_and_can_record_distance_wi
     assert next(x for x in updated['allowances'] if x.get('day')=='2024-01-04')['amount_cents']==0
     for invalid in [[dict(day='2024-02-01',quantity=2)],[dict(day='2024-01-04',quantity=-1)]]:
         assert c.put(base+'/calendar',headers=HEADERS,json=dict(body,mileage_updates=invalid)).status_code==422
+
+def test_usual_kilometres_are_per_employee_and_preserved_by_older_clients(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    defaults=dict(default_daily_minutes=480,kilometre_unit_cents=40,default_daily_kilometres='12.5',revision=0)
+    assert c.put(base+'/schedule',headers=HEADERS,json=defaults).status_code==204
+    assert c.get(base+'/summary?month=2024-01').json()['employee']['default_daily_kilometres']=='12.5'
+    assert c.put(base,headers=HEADERS,json=dict(EMPLOYEE,revision=1)).status_code==200
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=420,revision=2)).status_code==204
+    summary=c.get(base+'/summary?month=2024-01').json()
+    assert summary['employee']['default_daily_kilometres']=='12.5' and summary['employee']['kilometre_unit_cents']==40
+    assert summary['allowances']==[]
+    other=c.post('/api/employees/records',headers=HEADERS,json=dict(EMPLOYEE,first_name='Other')).json()['id']
+    assert c.get('/api/employees/records/'+other+'/summary?month=2024-01').json()['employee']['default_daily_kilometres']=='0'
+    for bad in ['-1','100001','1.001']:
+        assert c.put(base+'/schedule',headers=HEADERS,json=dict(defaults,default_daily_kilometres=bad,revision=3)).status_code==422
