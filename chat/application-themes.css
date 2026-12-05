@@ -75,3 +75,5 @@
 }
 .application-card > p { color: #687480; }
 .application-card .card-footer { border-color: var(--app-line); }
+
+.app-symbol.expenses{background:#fff0dc;color:#81531a}html[data-application=expenses]{--accent:#925d22;--tint:#fff8ed}

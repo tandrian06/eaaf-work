@@ -3,7 +3,7 @@
 ## Home and applications
 
 The Home page (`/`) presents My assistant separately from My applications: My Employees,
-My Rentals and My Groceries. Visibility follows the signed-in user's permissions.
+My Rentals, My Groceries and My Expenses. Visibility follows the signed-in user's permissions.
 Application URLs are `/applications/general`,
 `/applications/employees`, `/applications/rentals` and `/applications/groceries`. Each application
 includes conversations and private saved history; more capabilities can be added
@@ -141,3 +141,7 @@ the certificate chain and the hostname or IP in EAAF_GATEWAY_URL.
 The certificate's private key stays on Core. A missing or invalid CA file
 fails Work startup. Certificate replacement requires redistributing the
 public certificate and recreating Work.
+
+## My Expenses
+
+[My Expenses](docs/my-expenses.md) records EUR expenses with date, category, merchant, payer and an optional PDF/photo. A monthly dashboard and CSV export summarize recorded spending. Each user starts with a private expense workspace and can invite verified-email members independently of rentals or employees. This first version uses manual entry; it does not read tickets with AI or import other applications’ payments.
