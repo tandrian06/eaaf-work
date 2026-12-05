@@ -223,3 +223,48 @@ def test_usual_kilometres_are_per_employee_and_preserved_by_older_clients(rental
     assert c.get('/api/employees/records/'+other+'/summary?month=2024-01').json()['employee']['default_daily_kilometres']=='0'
     for bad in ['-1','100001','1.001']:
         assert c.put(base+'/schedule',headers=HEADERS,json=dict(defaults,default_daily_kilometres=bad,revision=3)).status_code==422
+
+def test_week_template_does_not_create_presence_and_daily_corrections_only_touch_the_selected_date(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    days=[dict(weekday=i,minutes=60*(i+1),kilometres=str(i+1)) for i in range(7)]
+    assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days,revision=0)).status_code==204
+    original=c.get(base+'/summary?month=2024-01').json()
+    assert original['time_entries']==[] and original['allowances']==[]
+    assert len(original['employee']['weekday_defaults'])==7
+    assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days,revision=0)).status_code==409
+    assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days[:6]+[days[0]],revision=1)).status_code==422
+    assert c.post(base+'/time',headers=HEADERS,json=dict(day='2024-01-17',kind='work',duration_minutes=90)).status_code==200
+    summary=c.get(base+'/summary?month=2024-01').json();peer=summary['time_entries'][0]
+    body=dict(month='2024-01',scope_day='2024-01-02',fingerprint=summary['fingerprint'],settings_revision=1,
+              days=[dict(day='2024-01-02',minutes=120)],mileage_updates=[dict(day='2024-01-02',quantity=2)])
+    result=c.put(base+'/calendar/day',headers=HEADERS,json=body);assert result.status_code==200,result.text
+    saved=result.json();assert saved['minutes']==210
+    assert next(x for x in saved['time_entries'] if x['day']=='2024-01-17')==peer
+    body.update(fingerprint=saved['fingerprint'],days=[dict(day='2024-01-02',minutes=30)])
+    corrected=c.put(base+'/calendar/day',headers=HEADERS,json=body).json();assert corrected['minutes']==120
+    assert next(x for x in corrected['time_entries'] if x['day']=='2024-01-17')==peer
+    assert c.put(base+'/calendar/day',headers=HEADERS,json=body).status_code==409
+    invalid=dict(body,fingerprint=corrected['fingerprint'],days=[dict(day='2024-01-03',minutes=60)])
+    assert c.put(base+'/calendar/day',headers=HEADERS,json=invalid).status_code==422
+    days[1]['minutes']=300
+    assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days,revision=1)).status_code==204
+    assert c.get(base+'/summary?month=2024-01').json()['minutes']==120
+    assert c.put(base,headers=HEADERS,json=dict(EMPLOYEE,revision=2)).status_code==200
+    assert c.get(base+'/summary?month=2024-01').json()['employee']['weekday_defaults'][1]['minutes']==300
+    sign_in(['work-hr'])
+    assert c.put(base+'/weekday-defaults',headers=HEADERS,json=dict(days=days,revision=3)).status_code==404
+
+def test_removing_month_presence_clears_its_automatic_mileage_but_keeps_manual_journeys(rental_browser):
+    c,sign_in,_=rental_browser;owner,base=setup(c,sign_in)
+    assert c.put(base+'/schedule',headers=HEADERS,json=dict(default_daily_minutes=60,kilometre_unit_cents=40,revision=0)).status_code==204
+    initial=c.get(base+'/summary?month=2024-01').json()
+    body=dict(month='2024-01',scope_day='2024-01-02',fingerprint=initial['fingerprint'],settings_revision=1,
+              days=[dict(day='2024-01-02',minutes=60)],mileage_updates=[dict(day='2024-01-02',quantity=5,automatic_presence=True)])
+    saved=c.put(base+'/calendar/day',headers=HEADERS,json=body).json()
+    assert saved['minutes']==60 and saved['allowances_cents']==200
+    assert c.post(base+'/allowances',headers=HEADERS,json=dict(day='2024-01-02',kind='kilometres',quantity=3,unit_cents=50,note='Independent journey')).status_code==200
+    current=c.get(base+'/summary?month=2024-01').json()
+    body.update(fingerprint=current['fingerprint'],days=[],mileage_updates=[],clear_automatic_mileage=True)
+    removed=c.put(base+'/calendar/day',headers=HEADERS,json=body).json()
+    assert removed['minutes']==0 and removed['allowances_cents']==150
+    assert len(removed['allowances'])==1 and removed['allowances'][0]['note']=='Independent journey'
