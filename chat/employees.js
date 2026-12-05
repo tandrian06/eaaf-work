@@ -60,6 +60,7 @@
       if(dailyEditDate===date&&attendanceView==='month')renderCellEditor(cell,date,selected,duration,distance);
       grid.append(cell);
     }
+    const inlineEditor=q('.employee-cell-editor');if(inlineEditor){const box=inlineEditor.getBoundingClientRect(),shift=box.left<12?12-box.left:box.right>innerWidth-12?innerWidth-12-box.right:0;inlineEditor.style.transform='translateX('+shift+'px)';}
     q('#employee-calendar-period-note').textContent=attendanceView==='month'?'': 'Displayed '+attendanceView+': '+calendar.duration(visibleMinutes)+' · '+Math.round(visibleKilometres*100)/100+' km. Saving and Apply to selected days use the entire selected month. Open an adjacent-month day to edit it.';
     renderDayPanel();
     const count=Object.keys(calendarState.days).length,total=Object.values(calendarState.days).reduce((a,b)=>a+b,0);
