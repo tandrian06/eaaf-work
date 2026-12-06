@@ -6,3 +6,6 @@
 .home-apps { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @media(max-width:850px) { .home-apps { grid-template-columns:1fr; } }
 @media(max-width:700px) { .assistant-entry { padding:18px; gap:12px; margin-bottom:30px; } .assistant-entry h2 { font-size:19px; } }
+
+/* Compact catalogue for a growing set of applications. */
+.home-app-group{margin-bottom:28px}.home-group-title{font-size:13px;font-weight:650;letter-spacing:.8px;text-transform:uppercase;color:#71806e;margin:0 0 12px}.home-apps{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}.home-apps .application-card{position:relative;padding:16px;min-height:110px;border-radius:12px}.home-apps .card-top{position:absolute;inset:16px 16px auto 16px;margin:0}.home-apps .card-top .app-symbol{width:32px;height:34px;font-size:15px;border-radius:10px}.home-apps .application-card h3{font-size:16px;line-height:1.3;margin:0 20px 6px 46px}.home-apps .application-card>p{font-size:12px;line-height:1.6;min-height:0;margin:0 0 0 46px}.assistant-entry{padding:18px 22px;margin-bottom:28px}.assistant-entry .app-symbol{width:40px;height:42px;font-size:20px;border-radius:12px}

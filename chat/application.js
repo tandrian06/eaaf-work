@@ -45,6 +45,7 @@ async function initializeControls() {
       for (const link of document.querySelectorAll(".department-card")) {
         link.hidden = !identity.departments.includes(link.dataset.space);
       }
+      for(const group of document.querySelectorAll('[data-app-group]')){const visible=[...group.querySelectorAll('.department-card')].some(link=>!link.hidden);group.hidden=!visible;document.querySelector('[data-group-label="'+group.dataset.appGroup+'"]').hidden=!visible;}
     }
     const response = await fetch(`${spacePath}/options`, { cache: "no-store" });
     if (!response.ok) throw new Error("Could not load models");

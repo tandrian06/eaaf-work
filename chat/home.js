@@ -11,7 +11,7 @@ async function loadHome() {
       document.querySelector('#account-name').textContent = identity.user.display_name;
       for (const card of document.querySelectorAll('.application-card')) card.hidden = !identity.departments.includes(card.dataset.space);
     }
-    document.querySelector('#home-apps').hidden = false;
+    for (const group of document.querySelectorAll('.home-app-group')) {const visible=[...group.querySelectorAll('.application-card')].some(card=>!card.hidden);group.hidden=!visible;group.querySelector('.home-apps').hidden=!visible;}
   } catch { const error = document.querySelector('#home-error'); error.textContent = 'Your applications could not be loaded. Please reload the page.'; error.hidden = false; }
 }
 document.querySelector('#sign-out').addEventListener('click', async () => {

@@ -115,7 +115,7 @@ class Identity:
 
     async def login(self, request):
         target = request.query_params.get('return_to', '/')
-        if target not in ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'it', 'marketing'))):
+        if target not in ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'tasks', 'it', 'marketing'))):
             target = '/'
         binding, verifier, nonce, state = (secrets.token_urlsafe(32) for _ in range(4))
         result = await self.client.create_authorization_url(self.settings.public_url + '/auth/callback',

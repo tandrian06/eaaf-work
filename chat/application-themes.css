@@ -77,3 +77,7 @@
 .application-card .card-footer { border-color: var(--app-line); }
 
 .app-symbol.expenses{background:#fff0dc;color:#81531a}:root[data-application="expenses"],.application-card[data-app="expenses"]{--app-accent:#925d22;--app-hover:#704519;--app-soft:#f7e8d0;--app-card:#fff8ed;--app-sidebar:#f6f0e7;--app-canvas:#fffdfa;--app-line:#e9dfd0;--accent:#925d22;--tint:#fff8ed}
+
+:root[data-application="tasks"],.application-card[data-app="tasks"]{--app-accent:#7153a0;--app-hover:#563b80;--app-soft:#eee6f8;--app-card:#faf6ff;--app-sidebar:#f4eff9;--app-canvas:#fefcff;--app-line:#e4daef;--accent:#7153a0;--tint:#faf6ff}.app-symbol.tasks{background:#eee6f8;color:#7153a0}
+
+@media(max-width:700px){.sidebar>.app-group-label{display:block;margin:10px 7px 4px;font-size:10px}}

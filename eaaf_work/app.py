@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
+from .tasks import Tasks
+from .task_routes import install as install_tasks
 from .groceries import Groceries
 from .grocery_routes import install as install_groceries
 from .expenses import Expenses
@@ -124,6 +126,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
     employees=Employees(identity.store) if identity and hasattr(identity.store,'connect') else None
+    tasks=Tasks(identity.store) if identity and hasattr(identity.store,'connect') else None
     groceries=Groceries(identity.store) if identity and hasattr(identity.store,'connect') else None
     expenses=Expenses(identity.store) if identity and hasattr(identity.store,'connect') else None
     profiles=Profiles(identity.store) if identity and hasattr(identity.store,'connect') else None
@@ -142,6 +145,8 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 await run_in_threadpool(conversations.initialize)
                 if profiles:
                     await run_in_threadpool(profiles.initialize)
+                if tasks:
+                    await run_in_threadpool(tasks.initialize)
                 if groceries:
                     await run_in_threadpool(groceries.initialize)
                 if expenses:
@@ -188,7 +193,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'it', 'marketing')))
+                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'tasks', 'it', 'marketing')))
                     if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
@@ -199,7 +204,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
             response = await call_next(request)
-            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/api/groceries','/assets/')):
+            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/api/groceries','/api/tasks','/assets/')):
                 response.headers.update(NO_STORE)
             return response
         finally:
@@ -272,6 +277,9 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     @app.get('/applications/{space}', include_in_schema=False, response_model=None)
     @app.get("/chat/{space}", include_in_schema=False, response_model=None)
     async def chat(space: str, request: Request):
+        if space=='tasks' and request.url.path=='/applications/tasks':
+            if not identity:raise HTTPException(404,'My Tasks requires sign-in')
+            return asset_page(ASSETS,'tasks.html',PAGE_HEADERS)
         if space=='expenses' and request.url.path=='/applications/expenses':
             if not identity:raise HTTPException(404,'My Expenses requires sign-in')
             return asset_page(ASSETS,'expenses.html',PAGE_HEADERS)
@@ -464,6 +472,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
+    install_tasks(app,identity,tasks)
     install_groceries(app,identity,groceries)
     install_expenses(app,identity,expenses)
     install_employees(app,identity,employees)
