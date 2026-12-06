@@ -148,3 +148,5 @@ public certificate and recreating Work.
 ## My Tasks
 
 [My Tasks](docs/my-tasks.md) is a personal/shared to-do list available across applications: quick capture, Done/Reopen, optional due dates and application links. It has independent membership and server-side persistence. Dates do not trigger notifications or business actions.
+
+Home groups compact application cards under **Everyday** (Tasks, Groceries, Expenses) and **Management** (Rentals, Employees), while My assistant stays separate. The same groups appear in the sidebar and preserve each application’s permissions.

@@ -29,3 +29,7 @@ flowchart LR
  A --> P[(Existing PostgreSQL)]
  T -->|Optional navigation| C[Employees / Rentals / Groceries / Expenses]
 ```
+
+## Application catalogue
+
+Home and application navigation separate **Everyday** (My Tasks, My Groceries, My Expenses) from **Management** (My Rentals, My Employees). My assistant stays separate. Home uses compact cards with an icon, title and short description; empty groups are hidden according to the existing application permissions. Grouping does not change access or sharing.

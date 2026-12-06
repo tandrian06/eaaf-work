@@ -77,6 +77,19 @@ def test_task_capture_edit_sharing_and_workspace_switch(rental_browser,width,hei
             expect(page.locator('#task-todo')).to_contain_text('Book dentist appointment')
             expect(page.locator('#task-todo')).to_contain_text('2027-01-05')
             page.screenshot(path=str(artifacts/f'tasks-{width}.png'),full_page=True)
+            expect(page.locator('nav[data-app-group=management]')).to_be_hidden()
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            expect(page.locator('[data-home-group=everyday]')).to_be_visible()
+            expect(page.locator('[data-home-group=management]')).to_be_hidden()
+            sign_in(['work-admin'],email='admin@example.test',verified=True)
+            page.reload()
+            expect(page.locator('[data-home-group=management]')).to_be_visible()
+            expect(page.locator('[data-home-group=everyday] .application-card:not([hidden])')).to_have_count(3)
+            expect(page.locator('[data-home-group=management] .application-card:not([hidden])')).to_have_count(2)
+            for card in page.locator('.home-apps .application-card').all():
+                assert card.bounding_box()['height']<150
+            page.screenshot(path=str(artifacts/f'home-groups-{width}.png'),full_page=True)
+
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
