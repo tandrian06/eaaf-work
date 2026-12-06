@@ -33,3 +33,9 @@ flowchart LR
 ## Application catalogue
 
 Home and application navigation separate **Everyday** (My Tasks, My Groceries, My Expenses) from **Management** (My Rentals, My Employees). My assistant stays separate. Home uses compact cards with an icon, title and short description; empty groups are hidden according to the existing application permissions. Grouping does not change access or sharing.
+
+## Add a product from a task
+
+For a task associated with **My Groceries**, users with access to that application see **Add to shopping list**. Review the suggested product name, select a shopping workspace you belong to, then **Add product**. French/English buying prefixes are removed conservatively; the name remains editable. This calls the existing authenticated Groceries API with its own membership and CSRF checks. It does not grant shopping access from task membership.
+
+The product is actually saved; the success link opens the selected shopping workspace. Existing pending products are not duplicated and network retries use the same request ID. The task is marked Done manually once the shopping is finished. The ordinary My Groceries link remains navigation only; merely selecting a related application does not create a product. No automatic two-way synchronization is added.
