@@ -38,8 +38,8 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: helm lint charts/eaaf-work --set image.repository=eaaf-work --set image.tag=review --set gateway.url=http://core:8000
       - run: python -m pytest -q
-      - run: node --check chat/tasks.js && node --check chat/groceries.js && node --check chat/expenses.js && node --check chat/application.js && node --check chat/home.js && node --check chat/rentals.js && node --check chat/profile.js && node --check chat/employees.js && node --check chat/employee-calendar.js
-      - run: node --test tests/employee-calendar.test.cjs
+      - run: node --check chat/task-shopping.js && node --check chat/tasks.js && node --check chat/groceries.js && node --check chat/expenses.js && node --check chat/application.js && node --check chat/home.js && node --check chat/rentals.js && node --check chat/profile.js && node --check chat/employees.js && node --check chat/employee-calendar.js
+      - run: node --test tests/employee-calendar.test.cjs tests/task-shopping.test.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
