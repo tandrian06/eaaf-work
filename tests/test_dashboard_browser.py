@@ -5,7 +5,7 @@ import os,threading
 from uuid import uuid4
 import pytest
 from test_dashboard import fixed_dashboard,add_task
-from test_rentals import HEADERS
+from test_rentals import rental_browser,HEADERS
 from test_expenses import value as expense_value
 pytestmark=pytest.mark.skipif(os.getenv('EAAF_BROWSER_TESTS')!='1',reason='GitHub CI only')
 @pytest.mark.parametrize('width,height',[(1440,1000),(390,844)])
