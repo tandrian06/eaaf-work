@@ -6,9 +6,9 @@
   conversation.before(section);
   const tabs = document.querySelector('.application-tabs');
   const nav = document.createElement('div'); nav.className = 'rental-tabs';
-  const rentalTab = document.createElement('button'); rentalTab.type = 'button'; rentalTab.textContent = 'Rentals & receipts';
-  const dashboardTab = document.createElement('button'); dashboardTab.type='button';dashboardTab.textContent='Dashboard';
-  const taxTab = document.createElement('button');taxTab.type='button';taxTab.textContent='Tax preparation';
+  const rentalTab = document.createElement('button'); rentalTab.type = 'button'; rentalTab.textContent = window.WorkLanguage.t('Rentals & receipts');
+  const dashboardTab = document.createElement('button'); dashboardTab.type='button';dashboardTab.textContent=window.WorkLanguage.t('Dashboard');
+  const taxTab = document.createElement('button');taxTab.type='button';taxTab.textContent=window.WorkLanguage.t('Tax preparation');
   const chatTab = document.createElement('button'); chatTab.type = 'button'; chatTab.textContent = 'Conversations';
   nav.append(dashboardTab,rentalTab,taxTab,chatTab); tabs.replaceChildren(nav);
   let activeView=new URLSearchParams(location.search).get('view') || (new URLSearchParams(location.search).has('conversation')?'conversation':'dashboard');
@@ -138,7 +138,7 @@
     query('#income-tax-summary').textContent=micro.length ? 'France · furnished · micro-BIC: '+money(micro.reduce((sum,x)=>sum+x.gross_cents,0))+' recorded gross receipts (rent + charges) for '+financeYear+'. Other rental classifications remain listed separately below.' : 'Set each rental’s country, type and optional regime in Rentals & receipts. No tax regime is assumed.';
     query('#income-evidence').textContent=summary.receipt_backed+' linked to saved receipts · '+summary.manual+' manually confirmed. These totals cover only what has been recorded.';
     const entries=query('#income-entries');entries.replaceChildren();if(!summary.entries.length)entries.append(element('p','No payments recorded for this year. Add historical payments without issuing old receipts.','muted'));
-    for(const entry of summary.entries){const row=element('div',undefined,'rental-receipt-row');const text=element('div');text.append(element('p',entry.property_name+' · '+money(entry.total_cents)),element('small','Rental month '+entry.month+' · Received '+entry.paid_on+' · '+(entry.receipt_id?'Saved receipt':'Manual confirmation')));row.append(text);if(!entry.receipt_id){const controls=element('div',undefined,'rental-actions');controls.append(button('Generate receipt',()=>{
+    for(const entry of summary.entries){const row=element('div',undefined,'rental-receipt-row');const text=element('div');text.append(element('p',entry.property_name+' · '+money(entry.total_cents)),element('small','Rental month '+entry.month+' · Received '+entry.paid_on+' · '+(entry.receipt_id?'Saved receipt':'Manual confirmation')));row.append(text);if(!entry.receipt_id){const controls=element('div',undefined,'rental-actions');controls.append(button(window.WorkLanguage.t('Generate receipt'),()=>{
       const address=entry.rental_address || data.properties.find(x=>x.id===entry.property_id)?.address;
       const details=entry.property_name+' · '+entry.tenant_name+'\nRental month: '+entry.month+'\nPayment received: '+entry.paid_on+'\nRent: '+money(entry.rent_cents)+' · Charges: '+money(entry.charges_cents)+'\nTotal: '+money(entry.total_cents)+(address?'\nAddress: '+address:'\nThe current stored rental address will be used.');
       if(confirm('Generate the receipt from this confirmed payment?\n\n'+details+'\n\nPlease review these details. Landlord details and wording come from the workspace template.'))action(async()=>{
@@ -146,7 +146,7 @@
         saveBlob(await api('/receipts/'+result.id+'/pdf','GET',null,true),'quittance-'+entry.month+'.pdf');
         await refresh();note(result.existing?'Original receipt downloaded. No duplicate was created.':'Receipt generated from the recorded payment. Income totals are unchanged.');
       });
-    }));if(data.properties.some(x=>x.id===entry.property_id))controls.append(button('Edit',()=>openIncome(entry)));controls.append(button('Remove',()=>{const reason=prompt('Reason for removing this payment (the audit record will be kept):');if(reason?.trim())action(async()=>{await api('/income/'+entry.id+'/void','POST',{revision:entry.revision,reason:reason.trim()});await refreshIncome();note('Payment removed from the totals; audit retained.');});}));row.append(controls);}else{row.append(button('Download receipt',()=>action(async()=>{saveBlob(await api('/receipts/'+entry.receipt_id+'/pdf','GET',null,true),'quittance-'+entry.month+'.pdf');note('Original receipt downloaded.');})));}entries.append(row);}
+    }));if(data.properties.some(x=>x.id===entry.property_id))controls.append(button(window.WorkLanguage.t('Edit'),()=>openIncome(entry)));controls.append(button(window.WorkLanguage.t('Remove'),()=>{const reason=prompt('Reason for removing this payment (the audit record will be kept):');if(reason?.trim())action(async()=>{await api('/income/'+entry.id+'/void','POST',{revision:entry.revision,reason:reason.trim()});await refreshIncome();note('Payment removed from the totals; audit retained.');});}));row.append(controls);}else{row.append(button('Download receipt',()=>action(async()=>{saveBlob(await api('/receipts/'+entry.receipt_id+'/pdf','GET',null,true),'quittance-'+entry.month+'.pdf');note('Original receipt downloaded.');})));}entries.append(row);}
   }
   async function refresh() {
     const spaces=await api('/workspaces');if(requestedWorkspace){if(!spaces.workspaces.some(x=>x.id===requestedWorkspace))throw Error('This workspace is no longer accessible.');workspaceId=requestedWorkspace;requestedWorkspace=null;}
