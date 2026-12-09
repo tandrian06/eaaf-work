@@ -312,5 +312,7 @@ window.WorkFrenchMessages={
   "Help me organize my tenant information": "Aide-moi à organiser les informations des locataires",
   "Help me create a shopping list": "Aide-moi à préparer une liste de courses",
   "Organize my groceries by category": "Classe mes courses par catégorie",
-  "Help me plan a grocery budget": "Aide-moi à prévoir un budget pour les courses"
+  "Help me plan a grocery budget": "Aide-moi à prévoir un budget pour les courses",
+  "Attendance & summary": "Présences et récapitulatif",
+  "No employees yet. Add their details, then set the initial hourly rate.": "Aucun employé pour le moment. Ajoutez ses coordonnées, puis son salaire horaire initial."
 };
