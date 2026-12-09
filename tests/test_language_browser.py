@@ -81,7 +81,15 @@ def test_language_choice_and_family_suggestions(rental_browser, width, height):
                 page.goto(base + '/applications/' + slug)
                 expect(page.locator('html')).to_have_attribute('lang', 'fr')
                 expect(page.locator('h1')).to_have_text(title)
-                expect(page.get_by_label(label, exact=True)).to_be_visible()
+                try:
+                    expect(page.get_by_label(label, exact=True)).to_be_visible(timeout=15000)
+                except AssertionError:
+                    page.screenshot(path=str(artifacts / f'{slug}-failed-{width}.png'), full_page=True)
+                    print('Application load errors:', errors)
+                    print('Visible application text:', page.locator('main').inner_text())
+                    raise
+                workspace_id = {'tasks':'task-workspace', 'expenses':'expense-workspace', 'groceries':'grocery-workspace', 'rentals':'rental-workspace', 'employees':'employee-workspace'}[slug]
+                expect(page.locator('#'+workspace_id+' option')).not_to_have_count(0, timeout=15000)
                 if slug == 'tasks':
                     # A user title equal to a translated UI word must remain unchanged.
                     expect(page.locator('#task-todo strong')).to_have_text('Cancel')
