@@ -1,14 +1,17 @@
 # Interface languages
 
-Home and My assistant offer an **EN / FR** selector, stored in this browser as
+Home, My assistant and application pages offer an **EN / FR** selector, stored in this browser as
 `eaaf-work-language`. English is the default. Blocked storage still allows
 switching for the current page. No cloud resource or account permission is added.
 
-This first translation covers Home navigation, application names and descriptions,
-the dashboard's recorded-data overview, and the personal/family assistant welcome,
-suggestions and main controls. Detailed application forms and secondary chat
-controls still use English and will be translated progressively. This is not yet
-a complete French translation of all applications or Cognito sign-in screens.
+The catalogue covers navigation, dashboard labels, Tasks, Groceries, Expenses,
+Rentals, Employees and profile form labels, authored help text and primary actions.
+Authenticated panels loaded after page initialization use explicit translation
+markers. No user-supplied record text is automatically translated. Secondary
+server error messages and some generated summaries remain in English; Cognito
+sign-in pages have their own localization settings. The UI catalogue is extended
+without modifying API field names, URLs, saved values or PDF receipt wording.
+
 
 The preference changes presentation only. It never translates or modifies saved
 task titles, workspace names, rental/employee records, conversations, or an unsent

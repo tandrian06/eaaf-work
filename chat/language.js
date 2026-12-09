@@ -57,16 +57,22 @@
     'Overview of recorded data · {month}': 'Données enregistrées · {month}'
   };
   function t(text, values = {}) {
-    let result = language === 'fr' ? messages[text] ?? text : text;
+    let result = language === 'fr' ? messages[text] ?? window.WorkFrenchMessages?.[text] ?? text : text;
     return result.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
   }
-  function apply() {
+  function apply(root = document) {
     document.documentElement.lang = language;
-    for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
-    for (const node of document.querySelectorAll('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
+    const marked = selector => [...(root.matches?.(selector) ? [root] : []), ...root.querySelectorAll(selector)];
+    for (const node of marked('[data-i18n]')) { const translated=t(node.dataset.i18n); if(node.textContent!==translated)node.textContent=translated; }
+    for (const node of marked('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
     for (const node of document.querySelectorAll('[data-language-select]')) node.value = language;
   }
-  window.WorkLanguage = {t, get language() { return language; }, apply};
+  function label(node, text) {
+    const catalogue={...window.WorkFrenchMessages,...messages};
+    const source=Object.hasOwn(catalogue,text)?text:Object.keys(catalogue).find(key=>catalogue[key]===text);
+    if(source){node.dataset.i18n=source;node.textContent=t(source);}
+  }
+  window.WorkLanguage = {t, label, get language() { return language; }, apply};
   function initialize() {
     apply();
     for (const select of document.querySelectorAll('[data-language-select]')) select.addEventListener('change', () => {
@@ -78,4 +84,11 @@
     });
   }
   initialize();
+  // Applications insert authored panel templates after authentication. Only explicit
+  // UI markers are translated; names, records, conversation text and inputs are untouched.
+  new MutationObserver(changes => {
+    for (const change of changes) for (const node of change.addedNodes) {
+      if (node.nodeType === Node.ELEMENT_NODE) apply(node);
+    }
+  }).observe(document.body, {subtree:true, childList:true});
 })();
