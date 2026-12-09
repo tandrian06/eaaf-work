@@ -19,7 +19,6 @@ def test_task_adds_product_to_selected_shared_shopping_list(rental_browser,width
     invite=client.post('/api/groceries/sharing/invitations',headers=HEADERS,json={'email':'owner@example.test'}).json()['id']
     sign_in(['work-marketing'],email='owner@example.test',verified=True,existing_subject=subject)
     assert client.post('/api/groceries/invitations/'+invite+'/accept',headers=HEADERS).status_code==200
-    task=client.post('/api/tasks/items',headers=HEADERS,json=dict(title='Acheter du papier toilette',application='groceries',request_id=str(uuid4()))).json()
     class Bridge(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def serve(self):
@@ -43,6 +42,12 @@ def test_task_adds_product_to_selected_shared_shopping_list(rental_browser,width
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.route('**/applications/groceries/options',lambda route:route.fulfill(json=dict(models=[dict(id='eaaf-mock-marketing',external=False)],knowledge=False,semantic=False)))
             page.goto(f'http://127.0.0.1:{server.server_port}/applications/tasks')
+            expect(page.locator('#task-workspace option')).to_have_count(1)
+            page.locator('#task-title').fill('Acheter du papier toilette')
+            expect(page.locator('#task-add-form [name=application]')).to_be_visible()
+            page.locator('#task-add-form [name=application]').select_option('groceries')
+            page.get_by_role('button',name='Add',exact=True).click()
+            expect(page.locator('#task-todo')).to_contain_text('Acheter du papier toilette')
             page.get_by_role('button',name='Add to shopping list: Acheter du papier toilette',exact=True).click()
             form=page.locator('#task-shopping-form')
             expect(form.locator('[name=name]')).to_have_value('papier toilette')

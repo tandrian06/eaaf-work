@@ -4,7 +4,7 @@
 
 ## Capture and complete
 
-Type a title and choose **Add** or press Enter. Under **Optional details**, you can set a due date and an optional related application. No application link is needed for a personal task. **Done** moves it to the collapsed completed section; **Reopen** returns it to To do. **Edit** changes the title, date or application without changing its completion state. **Remove** asks for confirmation.
+Type a title and choose **Add** or press Enter. The create form directly shows optional **Related application** and **Due date** fields. No application link is needed for a personal task. **Done** moves it to the collapsed completed section; **Reopen** returns it to To do. **Edit** changes the title, date or application without changing its completion state. **Remove** asks for confirmation.
 
 Due tasks sort before undated tasks; overdue open tasks are labelled. Dates use the Work calendar date in Europe/Paris. There are no scheduled reminders or notifications yet. Related applications are navigation links, not automatic workflows: a task does not send a receipt, submit leave or change another application’s records. Links do not grant application access.
 
