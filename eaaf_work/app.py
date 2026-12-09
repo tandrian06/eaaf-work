@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .knowledge import SemanticIndex, load_knowledge, retrieve
 from .identity import Identity, IdentitySettings, NO_STORE
 from .conversations import Conversations, ConversationError
+from .dashboard import Dashboard,install as install_dashboard
 from .tasks import Tasks
 from .task_routes import install as install_tasks
 from .groceries import Groceries
@@ -126,6 +127,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     conversations = (conversation_store if conversation_store is not None else Conversations(identity.store)) if identity else None
     rentals = Rentals(identity.store) if identity and hasattr(identity.store, 'connect') else None
     employees=Employees(identity.store) if identity and hasattr(identity.store,'connect') else None
+    dashboard=Dashboard(identity.store) if identity and hasattr(identity.store,'connect') else None
     tasks=Tasks(identity.store) if identity and hasattr(identity.store,'connect') else None
     groceries=Groceries(identity.store) if identity and hasattr(identity.store,'connect') else None
     expenses=Expenses(identity.store) if identity and hasattr(identity.store,'connect') else None
@@ -204,7 +206,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                     except HTTPException as error:
                         return JSONResponse({'detail': error.detail}, status_code=error.status_code, headers=NO_STORE)
             response = await call_next(request)
-            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/api/groceries','/api/tasks','/assets/')):
+            if path.startswith(('/api/rentals','/api/employees','/api/expenses','/api/groceries','/api/tasks','/api/dashboard','/assets/')):
                 response.headers.update(NO_STORE)
             return response
         finally:
@@ -472,6 +474,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
         completion["sources"] = [source.model_dump(exclude={"keywords"}) for source in sources]
         return JSONResponse(completion, headers={"Cache-Control": "no-store"})
 
+    install_dashboard(app,identity,dashboard)
     install_tasks(app,identity,tasks)
     install_groceries(app,identity,groceries)
     install_expenses(app,identity,expenses)

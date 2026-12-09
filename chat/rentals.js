@@ -32,6 +32,7 @@
   dashboardTab.addEventListener('click',()=>showView('dashboard'));taxTab.addEventListener('click',()=>showView('tax'));
   showView(activeView);
   let token = '', data, editId = null, busy = false, workspaceId = '', financeYear=null,paymentEdit=null,currentIncomeSummary=null,chartGrouping='received';
+  let requestedWorkspace=new URLSearchParams(location.search).get('workspace');
   const query = id => section.querySelector(id);
   const money = cents => (cents / 100).toLocaleString('fr-FR', {style:'currency',currency:'EUR'});
   function note(text, error = false) {
@@ -148,7 +149,7 @@
     }));if(data.properties.some(x=>x.id===entry.property_id))controls.append(button('Edit',()=>openIncome(entry)));controls.append(button('Remove',()=>{const reason=prompt('Reason for removing this payment (the audit record will be kept):');if(reason?.trim())action(async()=>{await api('/income/'+entry.id+'/void','POST',{revision:entry.revision,reason:reason.trim()});await refreshIncome();note('Payment removed from the totals; audit retained.');});}));row.append(controls);}else{row.append(button('Download receipt',()=>action(async()=>{saveBlob(await api('/receipts/'+entry.receipt_id+'/pdf','GET',null,true),'quittance-'+entry.month+'.pdf');note('Original receipt downloaded.');})));}entries.append(row);}
   }
   async function refresh() {
-    const spaces=await api('/workspaces');
+    const spaces=await api('/workspaces');if(requestedWorkspace){if(!spaces.workspaces.some(x=>x.id===requestedWorkspace))throw Error('This workspace is no longer accessible.');workspaceId=requestedWorkspace;requestedWorkspace=null;}
     if(!spaces.workspaces.some(x=>x.id===workspaceId))workspaceId=spaces.workspaces[0]?.id || '';
     const selector=query('#rental-workspace');selector.replaceChildren();
     for(const entry of spaces.workspaces)selector.add(new Option(entry.name+(entry.role==='owner'?' · Owner':''),entry.id));

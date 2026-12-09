@@ -150,3 +150,7 @@ public certificate and recreating Work.
 [My Tasks](docs/my-tasks.md) is a personal/shared to-do list available across applications: quick capture, Done/Reopen, optional due dates and application links. It has independent membership and server-side persistence. Dates do not trigger notifications or business actions.
 
 Home groups compact application cards under **Everyday** (Tasks, Groceries, Expenses) and **Management** (Rentals, Employees), while My assistant stays separate. The same groups appear in the sidebar and preserve each application’s permissions.
+
+## Home overview
+
+The [Home dashboard](docs/home-dashboard.md) shows tasks due today/this week, overdue and undated tasks, plus recorded grocery, expense, rental and employee indicators. It includes all authorized personal/shared spaces and identifies each space. Done actions and space links reuse existing authorization; the overview is read-only and makes no AI calls. Compact Everyday/Management application cards remain below it.
