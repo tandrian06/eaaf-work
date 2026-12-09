@@ -44,26 +44,28 @@ class Groceries(SharedWorkspaces):
             rows=db.execute('SELECT * FROM work_grocery_items WHERE workspace_id=%s AND active ORDER BY bought,updated_at DESC,id',(workspace,)).fetchall()
             return dict(items=[serialize(row) for row in rows])
     def add(self,user,value):
+        with self.sessions.connect() as db:return self.add_in(db,user,value)
+    def add_in(self,db,user,value):
+        """Use the caller's transaction for atomic cross-application creation."""
         normalized=unicodedata.normalize('NFKC',value.name).casefold()
-        with self.sessions.connect() as db:
-            workspace=self.lock(db,user)
-            replay=db.execute('SELECT item_id,normalized FROM work_grocery_requests WHERE workspace_id=%s AND request_id=%s',(workspace,value.request_id)).fetchone()
-            if replay:
-                if replay['normalized']!=normalized:raise ConversationError(409,'This request was already saved with a different product')
-                return serialize(self.record(db,workspace,replay['item_id']))
-            row=db.execute('SELECT * FROM work_grocery_items WHERE workspace_id=%s AND normalized=%s AND active',(workspace,normalized)).fetchone()
-            if row and row['bought']:
-                self.audit(db,user,workspace,'buy_again',row)
-                db.execute('UPDATE work_grocery_items SET bought=false,revision=revision+1,updated_at=%s WHERE id=%s',(time.time_ns(),row['id']))
-                row=self.record(db,workspace,row['id'])
-            elif not row:
-                count=db.execute('SELECT count(*) AS n FROM work_grocery_items WHERE workspace_id=%s AND active',(workspace,)).fetchone()['n']
-                if count>=1000:raise ConversationError(409,'This list has reached 1,000 products. Remove old bought products first')
-                identifier=str(uuid4());now=time.time_ns()
-                db.execute('INSERT INTO work_grocery_items(id,workspace_id,name,normalized,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)',(identifier,workspace,value.name,normalized,now,now))
-                row=self.record(db,workspace,identifier);self.audit(db,user,workspace,'add',row)
-            db.execute('INSERT INTO work_grocery_requests VALUES (%s,%s,%s,%s)',(workspace,value.request_id,row['id'],normalized))
-            return serialize(row)
+        workspace=self.lock(db,user)
+        replay=db.execute('SELECT item_id,normalized FROM work_grocery_requests WHERE workspace_id=%s AND request_id=%s',(workspace,value.request_id)).fetchone()
+        if replay:
+            if replay['normalized']!=normalized:raise ConversationError(409,'This request was already saved with a different product')
+            return serialize(self.record(db,workspace,replay['item_id']))
+        row=db.execute('SELECT * FROM work_grocery_items WHERE workspace_id=%s AND normalized=%s AND active',(workspace,normalized)).fetchone()
+        if row and row['bought']:
+            self.audit(db,user,workspace,'buy_again',row)
+            db.execute('UPDATE work_grocery_items SET bought=false,revision=revision+1,updated_at=%s WHERE id=%s',(time.time_ns(),row['id']))
+            row=self.record(db,workspace,row['id'])
+        elif not row:
+            count=db.execute('SELECT count(*) AS n FROM work_grocery_items WHERE workspace_id=%s AND active',(workspace,)).fetchone()['n']
+            if count>=1000:raise ConversationError(409,'This list has reached 1,000 products. Remove old bought products first')
+            identifier=str(uuid4());now=time.time_ns()
+            db.execute('INSERT INTO work_grocery_items(id,workspace_id,name,normalized,created_at,updated_at) VALUES (%s,%s,%s,%s,%s,%s)',(identifier,workspace,value.name,normalized,now,now))
+            row=self.record(db,workspace,identifier);self.audit(db,user,workspace,'add',row)
+        db.execute('INSERT INTO work_grocery_requests VALUES (%s,%s,%s,%s)',(workspace,value.request_id,row['id'],normalized))
+        return serialize(row)
     def change(self,user,identifier,value):
         with self.sessions.connect() as db:
             workspace=self.lock(db,user);row=self.record(db,workspace,identifier)

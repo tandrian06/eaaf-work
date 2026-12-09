@@ -39,3 +39,11 @@ Home and application navigation separate **Everyday** (My Tasks, My Groceries, M
 For a task associated with **My Groceries**, users with access to that application see **Add to shopping list**. Review the suggested product name, select a shopping workspace you belong to, then **Add product**. French/English buying prefixes are removed conservatively; the name remains editable. This calls the existing authenticated Groceries API with its own membership and CSRF checks. It does not grant shopping access from task membership.
 
 The product is actually saved; the success link opens the selected shopping workspace. Existing pending products are not duplicated and network retries use the same request ID. The task is marked Done manually once the shopping is finished. The ordinary My Groceries link remains navigation only; merely selecting a related application does not create a product. No automatic two-way synchronization is added.
+
+## Automatic shopping creation (current behavior)
+
+Choosing **Related application → My Groceries** now shows a product suggestion and a shopping-workspace selector directly in the task form. **Add** saves the task and product in one PostgreSQL transaction. If either operation fails (including missing shopping membership), neither is saved. The existing My Groceries app permission is required in addition to task access. Other related applications remain navigation links only.
+
+Editing a task to link My Groceries also creates the product. Existing linked tasks are not migrated automatically: use **Edit → Save task**, review the target list, and save. The task’s My Groceries link opens that selected shopping workspace. Saving an existing link again does not duplicate the product or reset its Bought state. Changing the product or target list creates a new shopping entry; old entries are retained. Completing/removing a task does not automatically mark a product bought or remove it.
+
+The earlier manual Add to shopping list action is retained only for old tasks without a saved shopping association. Task and grocery records share a transaction through the grocery service’s transaction-aware write. There are no new tables or cloud resources. Existing records stay unchanged until a user saves them.

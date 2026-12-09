@@ -46,28 +46,30 @@ def test_task_adds_product_to_selected_shared_shopping_list(rental_browser,width
             page.locator('#task-title').fill('Acheter du papier toilette')
             expect(page.locator('#task-add-form [name=application]')).to_be_visible()
             page.locator('#task-add-form [name=application]').select_option('groceries')
+            form=page.locator('#task-add-form')
+            expect(form.locator('[name=shopping_workspace] option')).to_have_count(2)
+            expect(form.locator('[name=shopping_name]')).to_have_value('papier toilette')
+            expect(form.locator('[name=shopping_workspace]')).to_have_value(owner)
+            form.locator('[name=shopping_workspace]').select_option(partner)
+            page.screenshot(path=str(artifacts/f'task-auto-shopping-{width}.png'),full_page=True)
             page.get_by_role('button',name='Add',exact=True).click()
             expect(page.locator('#task-todo')).to_contain_text('Acheter du papier toilette')
-            page.get_by_role('button',name='Add to shopping list: Acheter du papier toilette',exact=True).click()
-            form=page.locator('#task-shopping-form')
-            expect(form.locator('[name=name]')).to_have_value('papier toilette')
-            expect(form.locator('[name=workspace]')).to_have_value(owner)
-            form.locator('[name=workspace]').select_option(partner)
-            page.screenshot(path=str(artifacts/f'task-shopping-{width}.png'),full_page=True)
-            page.get_by_role('button',name='Add product',exact=True).click()
-            expect(page.locator('#task-shopping-result')).to_contain_text('papier toilette added')
+            expect(page.locator('#task-status')).to_contain_text('product added')
             shared={**HEADERS,'X-Grocery-Workspace':partner}
             assert client.get('/api/groceries',headers=shared).json()['items'][0]['name']=='papier toilette'
             assert client.get('/api/groceries').json()['items']==[]
-            assert client.get('/api/tasks').json()['tasks'][0]['done'] is False
-            page.get_by_role('link',name='Open shopping list',exact=True).click()
+            task=client.get('/api/tasks').json()['tasks'][0]
+            assert task['done'] is False and task['shopping']['workspace_id']==partner
+            page.locator('#task-todo').get_by_role('link',name='My Groceries',exact=True).click()
             expect(page.locator('#grocery-workspace')).to_have_value(partner)
             expect(page.locator('#grocery-todo')).to_contain_text('papier toilette')
             page.goto(f'http://127.0.0.1:{server.server_port}/applications/tasks')
-            page.get_by_role('button',name='Add to shopping list: Acheter du papier toilette',exact=True).click()
-            form.locator('[name=workspace]').select_option(partner)
-            page.get_by_role('button',name='Add product',exact=True).click()
-            expect(page.locator('#task-shopping-result')).to_be_visible()
+            page.get_by_role('button',name='Edit task: Acheter du papier toilette',exact=True).click()
+            edit=page.locator('#task-edit-form')
+            expect(edit.locator('[name=shopping_workspace]')).to_have_value(partner)
+            edit.locator('[name=due_on]').fill('2027-01-05')
+            page.get_by_role('button',name='Save task',exact=True).click()
+            expect(page.locator('#task-todo')).to_contain_text('2027-01-05')
             assert len(client.get('/api/groceries',headers=shared).json()['items'])==1
             assert not errors,errors
             browser.close()
