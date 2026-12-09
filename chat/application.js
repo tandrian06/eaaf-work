@@ -40,7 +40,7 @@ async function initializeControls() {
       keyInput.value = "";
       document.querySelector("#account-control").hidden = false;
       document.querySelector("#account-name").textContent = identity.user.display_name;
-      document.querySelector("#access-note").textContent = "Your conversations, saved privately.";
+      document.querySelector("#access-note").dataset.i18n="Your conversations, saved privately."; document.querySelector("#access-note").textContent = window.WorkLanguage.t("Your conversations, saved privately.");
       document.querySelector("#saved-conversations").hidden = false;
       for (const link of document.querySelectorAll(".department-card")) {
         link.hidden = !identity.departments.includes(link.dataset.space);
@@ -74,30 +74,47 @@ const slug = spacePath.split('/').at(-1);
 const space = ({ general: 'global', employees: 'hr', rentals: 'it', groceries: 'marketing' })[slug] || slug;
 document.documentElement.dataset.application = space;
 const experiences = {
-  global: { title: 'My assistant', description: 'Think, write and get things done.', heading: 'What can I help you with?', symbol: '✦', prompts: ['Help me write a clear email', 'Give me a fresh perspective on an idea', 'Help me plan my next steps'] },
-  hr: { title: 'My Employees', description: 'Your people, working time and monthly follow-up.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me organize attendance for a nanny'] },
-  it: { title: 'My Rentals', description: 'A helping hand with your rental questions.', heading: 'How can I help with your rentals?', symbol: 'R', prompts: ['Help me prepare a rent payment summary', 'What information should I gather for a rent receipt?', 'Help me organize my tenant information'] },
-  marketing: { title: 'My Groceries', description: 'Make everyday shopping a little easier.', heading: 'What do you need for your household?', symbol: 'G', prompts: ['Help me create a shopping list', 'Organize my groceries by category', 'Help me plan a grocery budget'] },
+  global: { title: 'My assistant', label: 'Your personal and family assistant', description: 'Everyday organization for you and your household.', heading: 'What can I help you organize today?', symbol: '✦', prompts: ["Help me plan my family's week", 'Make a checklist for household admin', 'Help me plan meals and shopping'] },
+  hr: { label: 'Your employee support', title: 'My Employees', description: 'Your people, working time and monthly follow-up.', heading: 'How can I help with your team?', symbol: 'H', prompts: ['Help me prepare an employee record', 'What should I record for attendance?', 'Help me organize attendance for a nanny'] },
+  it: { label: 'Your rental support', title: 'My Rentals', description: 'A helping hand with your rental questions.', heading: 'How can I help with your rentals?', symbol: 'R', prompts: ['Help me prepare a rent payment summary', 'What information should I gather for a rent receipt?', 'Help me organize my tenant information'] },
+  marketing: { label: 'Your household shopping support', title: 'My Groceries', description: 'Make everyday shopping a little easier.', heading: 'What do you need for your household?', symbol: 'G', prompts: ['Help me create a shopping list', 'Organize my groceries by category', 'Help me plan a grocery budget'] },
 };
 const experience = experiences[space];
 document.querySelector('#page-title').textContent = experience.title;
 document.querySelector('#app-description').textContent = experience.description;
 document.querySelector('#welcome-title').textContent = experience.heading;
+document.querySelector('#welcome-label').textContent = experience.label;
+document.querySelector('#message').placeholder=space==='global'?'Tell me what needs organizing…':'Ask a question…';
 document.querySelector('#welcome-symbol').textContent = experience.symbol;
 document.querySelector('#welcome-description').textContent = space === 'hr'
   ? 'Use Employees to save details and rates, and Monthly summary to record working time and allowances. Conversations do not read or edit those records.'
   : space === 'it' ? 'Explore rental questions here. Use Rentals & receipts to save your properties and download monthly receipts after confirming payment.'
   : space === 'marketing' ? 'Use Shopping list to save products and mark them bought. Conversations do not read or change the list. Live prices are not connected.'
-  : 'Ask a question, explore an idea or make a start on something new.';
+  : 'Plan your day, organize family routines and work through everyday admin. Share what needs doing and I will help you prepare a practical plan.';
 document.title = `${experience.title} · EAAF Work`;
 for (const link of document.querySelectorAll('.department-card')) {
   if (link.dataset.space === space && new URL(link.href).pathname === spacePath) link.setAttribute('aria-current', 'page');
 }
-for (const prompt of experience.prompts) {
-  const button = document.createElement('button'); button.type = 'button'; button.textContent = prompt;
-  button.addEventListener('click', () => { if (!pending) { messageInput.value = prompt; messageInput.focus(); } });
-  document.querySelector('#suggestions').append(button);
+function localizeExperience() {
+  const t=window.WorkLanguage.t;
+  for(const [id,text] of [['#page-title',experience.title],['#app-description',experience.description],['#welcome-title',experience.heading],['#welcome-label',experience.label]]) {
+    const node=document.querySelector(id);node.dataset.i18n=text;node.textContent=t(text);
+  }
+  document.querySelector('#suggestions').replaceChildren();
+  for (const prompt of experience.prompts) {
+    const button=document.createElement('button');button.type='button';button.textContent=t(prompt);
+    button.addEventListener('click',()=>{if(!pending){messageInput.value=t(prompt);messageInput.focus();}});
+    document.querySelector('#suggestions').append(button);
+  }
+  // User messages and an unsent draft are deliberately kept verbatim.
+  const description=document.querySelector('#welcome-description');
+  if(!description.dataset.original)description.dataset.original=description.textContent;
+  description.dataset.i18n=description.dataset.original;
+  description.textContent=t(description.dataset.original);
+  messageInput.placeholder=t(space==='global'?'Tell me what needs organizing…':'Ask a question…');
 }
+localizeExperience();
+window.addEventListener('work-language-change',localizeExperience);
 window.addEventListener("pagehide", () => {
   activeRequest?.abort();
   keyInput.value = "";
