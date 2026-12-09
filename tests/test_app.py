@@ -6,6 +6,24 @@ from fastapi.testclient import TestClient
 from eaaf_work.app import create_app
 
 
+def test_general_assistant_has_family_role_and_honest_action_boundaries():
+    def upstream(request):
+        assert request.url.path == '/chat/global/completions'
+        assert request.headers['authorization'] == 'Bearer global-key'
+        assert 'cookie' not in request.headers
+        messages = json.loads(request.content)['messages']
+        assert messages[0]['role'] == 'system'
+        role = messages[0]['content']
+        assert 'personal and family assistant' in role
+        assert 'cannot read or modify saved app records' in role
+        assert 'Do not claim' in role
+        assert messages[-1] == {'role': 'user', 'content': 'Organise ma semaine'}
+        return httpx.Response(200, json={'object': 'chat.completion'})
+    with TestClient(create_app(transport=httpx.MockTransport(upstream))) as client:
+        response = client.post('/chat/global/completions', json={'model': 'eaaf-mock-global', 'messages': [{'role': 'user', 'content': 'Organise ma semaine'}]}, headers={'Authorization': 'Bearer global-key', 'Cookie': 'ignored=yes'})
+        assert response.status_code == 200
+
+
 def test_chat_pages_and_assets():
     with TestClient(create_app()) as client:
         home = client.get("/", follow_redirects=False)

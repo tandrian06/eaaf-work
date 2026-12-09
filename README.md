@@ -154,3 +154,7 @@ Home groups compact application cards under **Everyday** (Tasks, Groceries, Expe
 ## Home overview
 
 The [Home dashboard](docs/home-dashboard.md) shows tasks due today/this week, overdue and undated tasks, plus recorded grocery, expense, rental and employee indicators. It includes all authorized personal/shared spaces and identifies each space. Done actions and space links reuse existing authorization; the overview is read-only and makes no AI calls. Compact Everyday/Management application cards remain below it.
+
+The [personal and family assistant persona](docs/personal-family-assistant.md) guides My assistant’s welcome suggestions and server-side role: everyday organization across personal and household needs. Saved-data access and app actions are not enabled merely by this persona.
+
+Interface languages: [EN / FR selection and current coverage](docs/languages.md).
