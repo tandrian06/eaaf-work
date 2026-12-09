@@ -42,7 +42,9 @@ def install(app,identity,tasks):
         user=actor(request);await run_in_threadpool(tasks.cancel_invite,user,identifier);return Response(status_code=204,headers=NO_STORE)
     @app.post('/api/tasks/items')
     async def add(request:Request,body:TaskInput):
-        user=actor(request);return await call(tasks.add,user,body)
+        user=actor(request)
+        if body.application=='groceries':identity.authorize_department(request,'marketing')
+        return await call(tasks.add,user,body)
     @app.put('/api/tasks/items/{identifier}/state')
     async def change(request:Request,identifier:UUID,body:TaskState):
         user=actor(request);return await call(tasks.change,user,identifier,body)
@@ -51,4 +53,6 @@ def install(app,identity,tasks):
         user=actor(request);await run_in_threadpool(tasks.remove,user,identifier,revision);return Response(status_code=204,headers=NO_STORE)
     @app.put('/api/tasks/items/{identifier}')
     async def edit(request:Request,identifier:UUID,body:TaskEdit):
-        user=actor(request);return await call(tasks.edit,user,identifier,body)
+        user=actor(request)
+        if body.application=='groceries':identity.authorize_department(request,'marketing')
+        return await call(tasks.edit,user,identifier,body)
