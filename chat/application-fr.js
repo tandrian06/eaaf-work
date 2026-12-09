@@ -303,5 +303,14 @@ window.WorkFrenchMessages={
   "Access key": "Clé d’accès",
   "Find information": "Rechercher une information",
   "Match words": "Correspondance des mots",
-  "Match meaning · OpenAI": "Recherche sémantique · OpenAI"
+  "Match meaning · OpenAI": "Recherche sémantique · OpenAI",
+  "Help me prepare an employee record": "Aide-moi à préparer un dossier employé",
+  "What should I record for attendance?": "Que dois-je noter pour le suivi des présences ?",
+  "Help me organize attendance for a nanny": "Aide-moi à organiser les présences de la nounou",
+  "Help me prepare a rent payment summary": "Aide-moi à préparer un récapitulatif des loyers reçus",
+  "What information should I gather for a rent receipt?": "Quelles informations faut-il pour une quittance de loyer ?",
+  "Help me organize my tenant information": "Aide-moi à organiser les informations des locataires",
+  "Help me create a shopping list": "Aide-moi à préparer une liste de courses",
+  "Organize my groceries by category": "Classe mes courses par catégorie",
+  "Help me plan a grocery budget": "Aide-moi à prévoir un budget pour les courses"
 };
