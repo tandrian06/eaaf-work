@@ -91,7 +91,7 @@ document.querySelector('#welcome-description').textContent = space === 'hr'
   : space === 'it' ? 'Explore rental questions here. Use Rentals & receipts to save your properties and download monthly receipts after confirming payment.'
   : space === 'marketing' ? 'Use Shopping list to save products and mark them bought. Conversations do not read or change the list. Live prices are not connected.'
   : 'Plan your day, organize family routines and work through everyday admin. Share what needs doing and I will help you prepare a practical plan.';
-document.title = `${experience.title} · EAAF Work`;
+document.title = `${experience.title} · EAAF Everyday`;
 for (const link of document.querySelectorAll('.department-card')) {
   if (link.dataset.space === space && new URL(link.href).pathname === spacePath) link.setAttribute('aria-current', 'page');
 }

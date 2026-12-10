@@ -173,7 +173,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             app.state.semantic_index = SemanticIndex(app.state.knowledge)
             yield
 
-    app = FastAPI(title="EAAF Work", lifespan=lifespan, docs_url=None if identity else '/docs',
+    app = FastAPI(title="EAAF Everyday", lifespan=lifespan, docs_url=None if identity else '/docs',
                   redoc_url=None if identity else '/redoc', openapi_url=None if identity else '/openapi.json')
 
     @app.exception_handler(ConversationError)
@@ -246,7 +246,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
 
     @app.get('/auth/signed-out', include_in_schema=False)
     async def signed_out():
-        return HTMLResponse('<h1>You are signed out</h1><p><a href="/auth/login">Sign in to EAAF Work</a></p>', headers=NO_STORE)
+        return HTMLResponse('<h1>You are signed out</h1><p><a href="/auth/login">Sign in to EAAF Everyday</a></p>', headers=NO_STORE)
     @app.get("/healthz")
     async def health():
         return {"status": "ok"}
