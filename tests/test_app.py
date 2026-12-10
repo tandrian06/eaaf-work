@@ -27,7 +27,7 @@ def test_general_assistant_has_family_role_and_honest_action_boundaries():
 def test_chat_pages_and_assets():
     with TestClient(create_app()) as client:
         home = client.get("/", follow_redirects=False)
-        assert home.status_code == 200 and 'Home · EAAF Work' in home.text
+        assert home.status_code == 200 and 'Home · EAAF Everyday' in home.text
         assert '/applications/general' in home.text
         assert client.get("/chat/HR", follow_redirects=False).headers["location"] == "/applications/employees"
         redirected = client.get('/chat/global?conversation=example', follow_redirects=False)
