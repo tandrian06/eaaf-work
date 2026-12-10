@@ -1,4 +1,4 @@
-# EAAF Work
+# EAAF Everyday
 
 ## Home and applications
 
@@ -37,7 +37,7 @@ increments. Legacy `it`/`marketing` database, Core and Cognito identifiers are r
 to preserve existing keys, access and private history; the new applications use
 those same isolated scopes. New reference corpora replace the old VPN/brand samples.
 
-EAAF Work is the chat and document-search application for EAAF. It serves the Global, HR, IT, and Marketing spaces and connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
+EAAF Everyday is EAAF’s personal and family portal, bringing together the assistant and everyday applications. The repository and deployment retain the technical name EAAF Work. The portal connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
 
 For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
 Core is deployed separately; the chart references its API and optional private CA.
@@ -58,7 +58,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn eaaf_work.app:app --host 127.0.0.1 --port 8001
 ```
 
-Open [EAAF Work](http://127.0.0.1:8001/) and enter the application key for the selected space from Core's local `.env`. Work uses `http://127.0.0.1:8000` by default. Set `EAAF_GATEWAY_URL` before starting Work to use another Gateway.
+Open [EAAF Everyday](http://127.0.0.1:8001/) and enter the application key for the selected space from Core's local `.env`. Work uses `http://127.0.0.1:8000` by default. Set `EAAF_GATEWAY_URL` before starting Work to use another Gateway.
 
 ## Department search
 
