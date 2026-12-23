@@ -12,7 +12,9 @@ def page(assets,filename,headers):
                       '<meta name="theme-color" content="#465b3c">'
                       '<meta name="apple-mobile-web-app-capable" content="yes">'
                       '<link rel="stylesheet" href="/assets/pwa.css">'
-                      '<script src="/assets/pwa.js" defer></script></head>')
+                      '<script src="/assets/pwa.js" defer></script>'
+                      '<link rel="stylesheet" href="/assets/everyday-ux.css">'
+                      '<script src="/assets/everyday-navigation.js" defer></script></head>')
     def version(match):
         asset=assets/match['name']
         digest=hashlib.sha256(asset.read_bytes()).hexdigest()[:16]

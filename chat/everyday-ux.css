@@ -1,0 +1,165 @@
+/* Everyday design system. Loaded after the individual application styles. */
+:root {
+  --ink:#182d39; --muted:#526773; --accent:#176558; --tint:#e5f2ed;
+  --line:#dbe5e3; --surface:#fff; --canvas:#f4f7f5; --gold:#e4b54e;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px; color:var(--ink); background:var(--canvas);
+}
+body,.application-main,.home-page {background:var(--canvas);color:var(--ink)}
+body {overflow-wrap:break-word}
+button,input,select,textarea {font:inherit}
+button,a,summary {touch-action:manipulation}
+:focus-visible {outline:3px solid #158477;outline-offset:3px}
+.workspace {grid-template-columns:244px minmax(0,1fr)}
+.sidebar {background:#fff;border-color:var(--line);padding:24px 16px;gap:4px}
+.sidebar .brand {margin:0 10px 24px}
+.brand {color:var(--ink);font-weight:750;letter-spacing:-.6px}
+.brand b {color:var(--accent);font-weight:650}
+.brand-mark {background:#15584e;color:#fff;border-radius:12px;width:38px;height:40px}
+.home-link,.department-card {display:flex;align-items:center;gap:11px;padding:9px 11px;margin:0;color:#435b65;border-radius:11px;font-size:14px;font-weight:550}
+.home-link:hover,.department-card:hover,.department-card[aria-current=page] {background:var(--tint);color:#125548}
+.nav-label,.home-group-title,.eyebrow {color:#526b69;font-weight:700;letter-spacing:1.1px}
+.nav-label {margin:18px 11px 6px}
+.app-symbol {width:34px;height:34px;border-radius:10px}
+.everyday-icon {width:20px;height:20px;display:inline-block;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-symbol .everyday-icon {width:19px;height:19px}
+.home-link > .everyday-icon {margin:0 7px}
+.new-conversation {margin:20px 0 8px;border-color:#b9d1c8;color:var(--accent);font-weight:650}
+.sidebar-note,.composer-note {color:var(--muted)}
+.application-header {padding:24px clamp(18px,3vw,42px);gap:12px;flex-wrap:wrap}
+.application-header h1 {font-weight:700;font-size:clamp(23px,3vw,32px);letter-spacing:-1px}
+.header-actions,.account-control {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.account-control {font-size:13px;color:var(--muted)}
+.account-control>span {max-width:180px}
+.text-button,.settings-popover summary {color:var(--accent);font-size:13px;font-weight:600}
+.settings-popover summary,.language-choice select {border:1px solid #c9d9d4;background:white;border-radius:10px}
+.settings-popover summary .everyday-icon,.text-button .everyday-icon {width:16px;height:16px;margin-right:5px}
+.settings {max-width:calc(100vw - 28px);box-shadow:0 12px 32px #18352d25}
+.application-tabs {padding:0 clamp(18px,3vw,42px);gap:16px;color:var(--muted);flex-wrap:wrap}
+.active-tab {color:var(--accent);border-color:var(--accent)}
+.conversation-area {max-width:940px;padding:0 clamp(16px,3vw,36px) 24px}
+.welcome {padding:clamp(32px,7vh,80px) 0 30px}
+.welcome-symbol {background:linear-gradient(145deg,#d9eee4,#a9d8c6);color:#15584e;border-radius:21px;width:58px;height:60px;margin-bottom:16px}
+.welcome h2 {font-size:clamp(25px,3.2vw,40px);font-weight:720;letter-spacing:-1.4px;line-height:1.15}
+.welcome>p:not(.eyebrow) {color:var(--muted);font-size:15px;line-height:1.55;max-width:540px}
+.suggestions {max-width:750px;margin:24px auto 0;gap:10px}
+.suggestions button {min-height:76px;border:1px solid var(--line);border-radius:13px;color:var(--ink);font-size:14px;background:white}
+.suggestions button:before {color:var(--accent)}
+.composer form,.dashboard-panel,.dashboard-app-card,.application-card,.rental-card,.everyday-settings-panel {border:1px solid var(--line);border-radius:16px;background:white}
+.composer form {box-shadow:0 5px 20px #17372d0d;padding:15px}
+.composer textarea {font-size:16px}
+.primary {background:var(--accent);border-color:var(--accent);color:white;font-weight:650}
+.primary:hover:not(:disabled) {background:#104c43}
+.message.assistant {background:#e8f1ed}
+.message.user {background:#dcece5}
+.home-header {max-width:1320px;padding:15px clamp(16px,4vw,48px);gap:16px;flex-wrap:wrap}
+.home-header .brand {margin-right:auto}
+.home-header .home-current {color:var(--accent)}
+.home-content {max-width:1320px;padding:0 clamp(16px,4vw,48px) 32px}
+.dashboard-intro {
+  position:relative;isolation:isolate;overflow:hidden;margin:10px 0 24px;padding:clamp(22px,4vw,42px);
+  border-radius:20px;background:linear-gradient(110deg,#124d43 0%,#176558 62%,#348572 100%);color:white;
+}
+.dashboard-intro:after {
+  content:"";position:absolute;z-index:-1;right:-20px;bottom:-100px;width:260px;height:260px;border-radius:50%;
+  background:radial-gradient(circle at center,transparent 34%,#ffffff18 35%,#ffffff18 37%,transparent 38%,transparent 49%,#ffffff16 50%,#ffffff16 52%,transparent 53%,transparent 64%,#ffffff13 65%,#ffffff13 67%,transparent 68%);
+}
+.dashboard-intro .eyebrow {color:#c6e7d8;margin:0 0 7px;font-size:11px}
+.dashboard-intro h1 {font-size:clamp(27px,4vw,44px);line-height:1.1;font-weight:750;letter-spacing:-1.6px;margin:0}
+.dashboard-intro>p:last-child {display:none}
+.dashboard-heading #dashboard-scope {display:none}
+.dashboard-heading {margin-bottom:12px}
+.dashboard-heading p {font-size:13px;color:var(--muted)}
+.dashboard-panel,.dashboard-app-card {box-shadow:0 2px 6px #17372d08}
+.dashboard-panel h2,.dashboard-side-title,.section-heading h2 {font-weight:720;letter-spacing:-.5px}
+.dashboard-app-card .overview-metric {color:var(--accent);font-weight:750}
+.assistant-entry {border:1px solid #c9ded4;background:#e6f1eb;border-radius:15px;padding:15px 18px;margin:0 0 24px}
+.home-app-group {margin-bottom:22px}
+.home-apps {grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:10px}
+.home-apps .application-card {min-height:76px;padding:12px 14px;box-shadow:0 2px 5px #17372d08}
+.home-apps .card-top {inset:12px 14px auto}
+.home-apps .application-card h3 {margin:0 18px 4px 42px;font-size:15px;font-weight:700}
+.home-apps .application-card>p {margin:0 0 0 42px;font-size:12px;color:var(--muted);line-height:1.45}
+.application-card:hover,.suggestions button:hover {border-color:#79a99a;box-shadow:0 4px 14px #17372d15}
+.everyday-mobile-bar,.everyday-drawer-close,.everyday-backdrop {display:none}
+@media(max-width:760px) {
+  .workspace {display:block;min-height:100dvh}
+  .everyday-mobile-bar {
+    display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:40;
+    background:#fff;border-bottom:1px solid var(--line);padding:8px 10px;min-height:58px;
+  }
+  .everyday-mobile-bar .brand {gap:6px;margin-right:auto;font-size:15px;white-space:nowrap;letter-spacing:-.6px}
+  .everyday-mobile-bar .brand-mark {width:30px;height:32px;font-size:18px;border-radius:9px}
+  .everyday-mobile-bar .brand b {font-weight:650}
+  .everyday-tool {display:grid;place-items:center;width:39px;height:40px;padding:0;border:1px solid var(--line);border-radius:10px;background:white;color:var(--accent);flex:none}
+  .everyday-tool[aria-current=page] {background:var(--tint)}
+  .everyday-mobile-bar .language-choice {margin-left:2px;flex:none}
+  .everyday-mobile-bar .language-choice select {min-width:44px;width:44px;padding:5px 2px;font-size:12px}
+  .sidebar {
+    position:fixed;z-index:52;left:0;top:0;bottom:0;width:min(290px,86vw);overflow:auto;
+    transform:translateX(-105%);visibility:hidden;transition:transform .18s ease,visibility .18s;
+    padding:20px 14px;background:#fff;display:flex;flex-direction:column;
+  }
+  body.everyday-menu-open {overflow:hidden}
+  body.everyday-menu-open .sidebar {transform:translateX(0);visibility:visible}
+  body.everyday-menu-open .everyday-backdrop {display:block;position:fixed;inset:0;z-index:51;background:#162d39a3;border:0;border-radius:0}
+  .everyday-drawer-close {display:grid;place-items:center;position:absolute;right:12px;top:18px;width:36px;height:36px}
+  .sidebar .brand {margin:0 38px 20px 8px}
+  .sidebar .nav-label {display:block}
+  .sidebar .home-link {position:static;display:flex;margin:0}
+  .sidebar .app-navigation {display:grid;grid-template-columns:1fr}
+  .application-header {padding:16px 16px 10px;gap:8px;align-items:center}
+  .application-header .eyebrow {display:none}
+  .application-header h1 {font-size:25px}
+  .header-actions,.account-control {gap:7px;min-width:0;flex-direction:row;align-items:center}
+  .header-actions > a[href="/settings"] {display:none}
+  .application-main > .application-header .account-control > span {display:none}
+  .language-choice {display:flex;align-items:center;gap:4px}
+  .language-choice > span {display:none}
+  .language-choice select {width:auto;min-width:55px;padding:6px}
+  .application-tabs {padding:0 16px;gap:5px 12px}
+  .application-tabs .muted {display:none}
+  .conversation-area {min-height:calc(100dvh - 190px);padding:0 14px 16px}
+  .welcome {padding:28px 0 18px}
+  .welcome-symbol {width:44px;height:46px;border-radius:15px;margin-bottom:10px}
+  .welcome .eyebrow {font-size:10px}
+  .welcome h2 {font-size:26px;margin:8px 0}
+  .welcome>p:not(.eyebrow) {font-size:14px}
+  .suggestions {grid-template-columns:1fr;margin-top:16px;gap:7px}
+  .suggestions button {min-height:44px;padding:10px 12px}
+  .suggestions button:before {display:inline;margin-right:7px}
+  .home-header {padding:9px 14px;gap:8px;justify-content:flex-end}
+  body > .everyday-mobile-bar + .home-header .brand,
+  body > .everyday-mobile-bar + .home-header .home-current {display:none}
+  .home-header .account-control {font-size:12px}
+  .home-header .account-control > span {display:none}
+  .home-header > a[href="/settings"],.home-header > a[href="/"]:not(.brand) {display:none}
+  .home-page .home-header:not(:has(.account-control:not([hidden]))) {display:none}
+  .home-header > a[href="/settings"],.home-header .account-control > a[href="/profile"] {display:none}
+  .application-main > .application-header .account-control > a[href="/profile"] {display:none}
+  .home-content {padding:0 14px 24px}
+  .dashboard-intro {padding:17px 18px;margin:5px 0 14px;border-radius:15px}
+  .dashboard-intro h1 {font-size:25px;letter-spacing:-.8px}
+  .dashboard-intro>p:last-child {font-size:13px;margin:6px 0 0}
+  .dashboard-intro:after {width:150px;height:150px;bottom:-68px}
+  .dashboard-heading p {display:none}
+  .dashboard-layout {gap:12px}
+  .dashboard-panel {padding:14px}
+  .dashboard-app-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .dashboard-app-card {padding:10px;overflow-wrap:anywhere}
+  .home-apps {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .home-apps .application-card {min-width:0;padding:10px}
+  .home-apps .card-top {position:static;display:flex;margin:0 0 6px}
+  .home-apps .application-card h3,.home-apps .application-card>p {margin:0}
+  .home-apps .application-card>p {margin-top:4px}
+  .settings {position:fixed;top:105px;right:12px;left:auto;width:min(290px,calc(100vw - 24px))}
+  .profile-main,.application-main,.home-content {min-width:0}
+  input,select,textarea {max-width:100%}
+  table {max-width:100%}
+}
+@media(max-width:360px) {
+  .everyday-mobile-bar {gap:4px;padding:7px 6px}
+  .everyday-mobile-bar .brand {font-size:13px}
+  .everyday-tool {width:34px;height:36px}
+}
+@media(prefers-reduced-motion:reduce) {.sidebar {transition:none}}
