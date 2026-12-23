@@ -5,7 +5,7 @@
   try { const saved = localStorage.getItem(key); if (['en', 'fr'].includes(saved)) language = saved; } catch {}
   const messages = {
     'Install Everyday': 'Installer Everyday',
-    'App settings': 'Paramètres de l’application', 'Back to home': 'Retour à l’accueil',
+    'App settings': 'Paramètres de l’application', 'Assistant settings': 'Paramètres de l’assistant', 'Back to home': 'Retour à l’accueil',
     'Application updates': 'Mises à jour de l’application',
     'Check for a newer version and install it when available.': 'Recherchez une nouvelle version et installez-la lorsqu’elle est disponible.',
     'Download and install update': 'Télécharger et installer la mise à jour',
