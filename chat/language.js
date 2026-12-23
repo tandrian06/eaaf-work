@@ -4,6 +4,20 @@
   let language = 'en';
   try { const saved = localStorage.getItem(key); if (['en', 'fr'].includes(saved)) language = saved; } catch {}
   const messages = {
+    'Install Everyday': 'Installer Everyday',
+    'App settings': 'Paramètres de l’application', 'Back to home': 'Retour à l’accueil',
+    'Application updates': 'Mises à jour de l’application',
+    'Check for a newer version and install it when available.': 'Recherchez une nouvelle version et installez-la lorsqu’elle est disponible.',
+    'Download and install update': 'Télécharger et installer la mise à jour',
+    'An update is ready to install.': 'Une mise à jour est prête à être installée.',
+    'You are using the latest available version.': 'Vous utilisez la dernière version disponible.',
+    'Unable to load version.': 'Impossible de charger la version.',
+    'Add Everyday to your device for quick access.': 'Ajoutez Everyday à votre appareil pour y accéder rapidement.',
+    'About Everyday': 'À propos d’Everyday', 'App version': 'Version de l’application',
+    'Check for updates': 'Rechercher une mise à jour', 'Close': 'Fermer',
+    'Checking for updates…': 'Recherche de mise à jour…',
+    'Check complete. Updates apply automatically.': 'Vérification terminée. Les mises à jour sont appliquées automatiquement.',
+    'Unable to check for updates.': 'Impossible de rechercher une mise à jour.',
     'Home': 'Accueil', 'My assistant': 'Mon assistant', 'My Tasks': 'Mes tâches',
     'My Groceries': 'Mes courses', 'My Expenses': 'Mes dépenses', 'My Rentals': 'Mes locations',
     'My Employees': 'Mes employés', 'Everyday': 'Au quotidien', 'Management': 'Gestion',

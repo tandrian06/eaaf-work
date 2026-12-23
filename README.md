@@ -39,6 +39,9 @@ those same isolated scopes. New reference corpora replace the old VPN/brand samp
 
 EAAF Everyday is EAAF’s personal and family portal, bringing together the assistant and everyday applications. The repository and deployment retain the technical name EAAF Work. The portal connects to the [EAAF Core Gateway](https://github.com/tandrian06/eaaf) over HTTP.
 
+The [installable Everyday web app](docs/everyday-pwa.md) supports mobile and
+desktop browsers with the same account and data as the portal.
+
 For Kubernetes, use the [independent Work Helm chart](docs/helm-deployment.md).
 Core is deployed separately; the chart references its API and optional private CA.
 

@@ -1,6 +1,7 @@
 import os
 import asyncio
 import json
+import hashlib
 import ssl
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,7 +42,8 @@ PAGE_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'self'; style-src 'self'; "
-        "connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        "connect-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; "
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     ),
     "Referrer-Policy": "no-referrer",
 }
@@ -187,7 +189,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     @app.middleware('http')
     async def authentication(request, call_next):
         path = request.url.path
-        public = path in ('/healthz', '/readyz', '/auth/login', '/auth/callback', '/auth/signed-out') or path.startswith(('/chat-assets/', '/assets/'))
+        public = path in ('/healthz', '/readyz', '/auth/login', '/auth/callback', '/auth/signed-out', '/sw.js') or path.startswith(('/chat-assets/', '/assets/'))
         try:
             if identity and not public:
                 try:
@@ -195,7 +197,7 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
                 except Exception:
                     return JSONResponse({'detail': 'Sign-in state is temporarily unavailable'}, status_code=503, headers=NO_STORE)
                 if not session:
-                    pages = ('/','/profile', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'tasks', 'it', 'marketing')))
+                    pages = ('/','/profile','/settings', *('/chat/' + space for space in SPACES), *('/applications/' + space for space in ('general', 'hr', 'employees', 'rentals', 'groceries', 'expenses', 'tasks', 'it', 'marketing')))
                     if request.method == 'GET' and path in pages:
                         return RedirectResponse('/auth/login?return_to=' + quote(path, safe=''), status_code=303, headers=NO_STORE)
                     return JSONResponse({'detail': 'Sign in required'}, status_code=401, headers=NO_STORE)
@@ -263,6 +265,23 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
             raise HTTPException(503, "Gateway unavailable")
         return {"status": "ready"}
 
+    @app.get('/sw.js', include_in_schema=False)
+    async def service_worker():
+        # A new worker is detected whenever the shipped interface changes.
+        digest = hashlib.sha256()
+        for asset in sorted(ASSETS.iterdir()):
+            if asset.is_file():
+                digest.update(asset.name.encode())
+                digest.update(asset.read_bytes())
+        script = (ASSETS / 'sw.js').read_text(encoding='utf-8')
+        return Response(script + '\n// Release ' + digest.hexdigest() + '\n',
+                        media_type='application/javascript',
+                        headers={'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/'})
+
+    @app.get('/api/app-version', include_in_schema=False)
+    async def app_version():
+        return JSONResponse({'version': '1.0.0'}, headers=NO_STORE)
+
     app.mount('/assets', StaticFiles(directory=ASSETS), name='assets')
 
     @app.get('/chat-assets/{asset}', include_in_schema=False)
@@ -275,6 +294,10 @@ def create_app(gateway_url: str | None = None, transport=None, *, identity_setti
     @app.get("/", include_in_schema=False)
     async def home():
         return asset_page(ASSETS,'home.html',PAGE_HEADERS)
+
+    @app.get('/settings', include_in_schema=False)
+    async def settings_page():
+        return asset_page(ASSETS, 'settings.html', PAGE_HEADERS)
 
     @app.get('/applications/{space}', include_in_schema=False, response_model=None)
     @app.get("/chat/{space}", include_in_schema=False, response_model=None)
