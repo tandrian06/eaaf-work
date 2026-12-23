@@ -7,6 +7,12 @@ from fastapi.responses import HTMLResponse
 
 def page(assets,filename,headers):
     html=(assets/filename).read_text(encoding='utf-8')
+    html=html.replace('</head>', '<link rel="manifest" href="/assets/manifest.webmanifest">'
+                      '<link rel="apple-touch-icon" href="/assets/everyday-192.png">'
+                      '<meta name="theme-color" content="#465b3c">'
+                      '<meta name="apple-mobile-web-app-capable" content="yes">'
+                      '<link rel="stylesheet" href="/assets/pwa.css">'
+                      '<script src="/assets/pwa.js" defer></script></head>')
     def version(match):
         asset=assets/match['name']
         digest=hashlib.sha256(asset.read_bytes()).hexdigest()[:16]

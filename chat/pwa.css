@@ -1,0 +1,5 @@
+.everyday-about { max-width: min(28rem, calc(100vw - 3rem)); border: 1px solid #cbd6c7; border-radius: 1rem; padding: 1.5rem; color: #23322a; background: #f9faf7; }
+.everyday-about::backdrop { background: rgb(25 35 25 / 40%); }
+.everyday-about-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.everyday-about-actions button { padding: .6rem .9rem; border: 1px solid #aebfa8; background: white; color: #263d2a; border-radius: .6rem; cursor: pointer; }
+.everyday-settings-panel { margin: 1.5rem 0; padding: 1.5rem; border: 1px solid #cbd6c7; border-radius: 1rem; background: #f9faf7; }
